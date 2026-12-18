@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:campuspulse_server/src/generated/protocol.dart' as _i3yc8a0r;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../../polls/models/poll_info.dart' as _i396hcqo;
 import '../../rooms/models/participant_info.dart' as _iq4vo69h;
 import '../../rooms/models/room_info.dart' as _i3q8bv8x;
 import '../../rooms/models/viewer_role.dart' as _ip6pzjmp;
@@ -27,6 +28,8 @@ abstract class RoomState
     required this.viewerRole,
     this.viewerParticipantId,
     required this.participants,
+    this.currentPoll,
+    this.polls,
   });
 
   factory RoomState({
@@ -34,6 +37,8 @@ abstract class RoomState
     required _ip6pzjmp.ViewerRole viewerRole,
     int? viewerParticipantId,
     required List<_iq4vo69h.ParticipantInfo> participants,
+    _i396hcqo.PollInfo? currentPoll,
+    List<_i396hcqo.PollInfo>? polls,
   }) = _RoomStateImpl;
 
   factory RoomState.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +54,16 @@ abstract class RoomState
           .deserialize<List<_iq4vo69h.ParticipantInfo>>(
             jsonSerialization['participants'],
           ),
+      currentPoll: jsonSerialization['currentPoll'] == null
+          ? null
+          : _i3yc8a0r.Protocol().deserialize<_i396hcqo.PollInfo>(
+              jsonSerialization['currentPoll'],
+            ),
+      polls: jsonSerialization['polls'] == null
+          ? null
+          : _i3yc8a0r.Protocol().deserialize<List<_i396hcqo.PollInfo>>(
+              jsonSerialization['polls'],
+            ),
     );
   }
 
@@ -63,6 +78,15 @@ abstract class RoomState
   /// Participants ordered by join time.
   List<_iq4vo69h.ParticipantInfo> participants;
 
+  /// The poll everyone should be looking at: the active poll if there is
+  /// one, otherwise the most recently revealed poll, otherwise null.
+  /// Never a draft (drafts would reveal upcoming questions).
+  _i396hcqo.PollInfo? currentPoll;
+
+  /// Host only: every poll in the room, oldest first, drafts included.
+  /// Always null for participants.
+  List<_i396hcqo.PollInfo>? polls;
+
   /// Returns a shallow copy of this [RoomState]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -71,6 +95,9 @@ abstract class RoomState
     _ip6pzjmp.ViewerRole? viewerRole,
     int? viewerParticipantId,
     List<_iq4vo69h.ParticipantInfo>? participants,
+    _i396hcqo.PollInfo? currentPoll = const _UndefinedRoomState$currentPoll(),
+    List<_i396hcqo.PollInfo>? polls =
+        const _is.$UndefinedList<_i396hcqo.PollInfo>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -81,6 +108,8 @@ abstract class RoomState
       if (viewerParticipantId != null)
         'viewerParticipantId': viewerParticipantId,
       'participants': participants.toJson(valueToJson: (v) => v.toJson()),
+      if (currentPoll != null) 'currentPoll': currentPoll?.toJson(),
+      if (polls != null) 'polls': polls?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -95,6 +124,9 @@ abstract class RoomState
       'participants': participants.toJson(
         valueToJson: (v) => v.toJsonForProtocol(),
       ),
+      if (currentPoll != null) 'currentPoll': currentPoll?.toJsonForProtocol(),
+      if (polls != null)
+        'polls': polls?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -106,17 +138,26 @@ abstract class RoomState
 
 class _Undefined {}
 
+class _UndefinedRoomState$currentPoll extends _is.UndefinedSentinel
+    implements _i396hcqo.PollInfo {
+  const _UndefinedRoomState$currentPoll();
+}
+
 class _RoomStateImpl extends RoomState {
   _RoomStateImpl({
     required _i3q8bv8x.RoomInfo room,
     required _ip6pzjmp.ViewerRole viewerRole,
     int? viewerParticipantId,
     required List<_iq4vo69h.ParticipantInfo> participants,
+    _i396hcqo.PollInfo? currentPoll,
+    List<_i396hcqo.PollInfo>? polls,
   }) : super._(
          room: room,
          viewerRole: viewerRole,
          viewerParticipantId: viewerParticipantId,
          participants: participants,
+         currentPoll: currentPoll,
+         polls: polls,
        );
 
   /// Returns a shallow copy of this [RoomState]
@@ -128,6 +169,9 @@ class _RoomStateImpl extends RoomState {
     _ip6pzjmp.ViewerRole? viewerRole,
     Object? viewerParticipantId = _Undefined,
     List<_iq4vo69h.ParticipantInfo>? participants,
+    _i396hcqo.PollInfo? currentPoll = const _UndefinedRoomState$currentPoll(),
+    List<_i396hcqo.PollInfo>? polls =
+        const _is.$UndefinedList<_i396hcqo.PollInfo>(),
   }) {
     return RoomState(
       room: room ?? this.room.copyWith(),
@@ -137,6 +181,12 @@ class _RoomStateImpl extends RoomState {
           : this.viewerParticipantId,
       participants:
           participants ?? this.participants.map((e0) => e0.copyWith()).toList(),
+      currentPoll: currentPoll is _is.UndefinedSentinel
+          ? this.currentPoll?.copyWith()
+          : currentPoll,
+      polls: polls is _is.UndefinedSentinel
+          ? this.polls?.map((e0) => e0.copyWith()).toList()
+          : polls,
     );
   }
 }

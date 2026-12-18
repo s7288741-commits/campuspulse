@@ -128,3 +128,70 @@ reveal closes voting; tokens are passed as endpoint parameters.
 - **Why `serverOnly` tables:** the generated Flutter client does not even contain the `Room`/`Participant`
   row classes, so a hash cannot be serialized to a phone by mistake.
 - **Uniqueness is enforced by PostgreSQL**, and the app turns the constraint violation into a friendly error.
+
+---
+
+## Phase 2 — Poll management ✅
+
+**Date:** 2026-12-18
+
+### Source files
+| File | Role |
+|---|---|
+| `lib/src/polls/models/poll.spy.yaml`, `poll_option.spy.yaml` | DB tables (`serverOnly`) |
+| `lib/src/polls/models/poll_status.spy.yaml`, `poll_info.spy.yaml`, `poll_option_info.spy.yaml` | Public models |
+| `lib/src/rooms/models/room_state.spy.yaml` | + `currentPoll`, `polls` (host only) |
+| `lib/src/common/validation.dart` | + question / options validation |
+| `lib/src/polls/poll_views.dart` | Loads polls + options in 2 queries; picks the current poll |
+| `lib/src/polls/poll_service.dart` | Business logic with transactions and row locks |
+| `lib/src/polls/poll_endpoint.dart` | `createPoll`, `startPoll` |
+
+### Database (migration `20261218153756527`, only adds tables, nothing lost)
+| Table | Constraint | Purpose |
+|---|---|---|
+| poll | `poll_fk_0` roomId → room ON DELETE CASCADE | Poll belongs to a real room |
+| poll | `poll_room_status_idx` (roomId, status) | Fast "active poll in this room" lookup |
+| poll_option | `poll_option_fk_0` pollId → poll ON DELETE CASCADE | Option belongs to a real poll |
+| poll_option | `poll_option_poll_order_unique_idx` UNIQUE(pollId, displayOrder) | Order preserved and unambiguous |
+
+### Rules and how they are enforced
+| Rule | Enforcement |
+|---|---|
+| Host only | `Access.host`: token must be this room's host token |
+| Poll + options saved atomically | single `session.db.transaction` |
+| One active poll per room, even under double-taps | `SELECT … FOR UPDATE` on the room row inside the start transaction |
+| No poll changes in an ended room | status checked on the **locked** row (`FOR SHARE` for create, `FOR UPDATE` for start) |
+| Poll ids cannot be used across rooms | poll looked up with `id AND roomId`; foreign id is `pollNotFound` |
+| Participants never see upcoming questions | `RoomState.polls` is null for participants; `currentPoll` is never a draft |
+
+### Tests executed
+| Suite | Result |
+|---|---|
+| Poll endpoint integration tests (16) + concurrency test (10 rounds) | ✅ pass |
+| **Total `dart test`** | ✅ **53/53 passed**; `dart analyze`: no issues |
+
+**Mutation checks:**
+| Deliberate bug | Caught? |
+|---|---|
+| startPoll without the room row lock | ✅ concurrency test: **2 active polls** appeared in round 0 (expected 1) |
+| Poll lookup without the roomId check | ✅ cross-room test failed |
+| Drafts sent to participants | ✅ visibility test failed |
+| Code restored | ✅ 53/53 pass |
+
+### Live server check (real HTTP)
+| Step | Observed |
+|---|---|
+| createPoll "Best demo snack?" [Pizza, Samosa, Fruit] | `draft`, options in order |
+| Participant's view while draft | `currentPoll: null`, `polls: null` |
+| Participant calls startPoll | `forbidden` |
+| Host starts poll | `active`, `startedAt` set |
+| Participant's view now | room `live`, sees question and 3 options |
+| Start again | `invalidPollTransition` |
+| Options "Yes"/"yes" | `invalidInput` with a clear message |
+| Raw tokens in server log | 0 |
+
+### What to explain to judges
+- **Why a row lock:** without it, two "start" requests can both see "no active poll" and both
+  succeed. The test reproduces exactly that (2 active polls) when the lock is removed.
+- **Why transactions:** a poll without its options must never exist, even if the server crashes mid-write.
+- **Why drafts are hidden:** participants could otherwise read upcoming questions from the API.

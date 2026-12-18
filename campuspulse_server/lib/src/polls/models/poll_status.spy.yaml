@@ -1,0 +1,9 @@
+### Poll lifecycle, one way only: draft -> active -> revealed.
+### draft: created, invisible to participants. active: accepting votes.
+### revealed: voting closed, results visible to everyone.
+enum: PollStatus
+serialized: byName
+values:
+  - draft
+  - active
+  - revealed

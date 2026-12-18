@@ -1,0 +1,15 @@
+### A poll in a room. Database row (serverOnly); clients receive [PollInfo].
+class: Poll
+serverOnly: true
+table: poll
+fields:
+  ### Owning room. Deleting a room deletes its polls.
+  roomId: int, relation(parent=room, onDelete=Cascade)
+  question: String
+  status: PollStatus
+  createdAt: DateTime
+  startedAt: DateTime?
+  revealedAt: DateTime?
+indexes:
+  poll_room_status_idx:
+    fields: roomId, status

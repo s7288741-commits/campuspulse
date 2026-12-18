@@ -16,6 +16,11 @@ import 'package:serverpod/serverpod.dart' as _is;
 import 'common/models/campuspulse_error_code.dart' as _isxfh98o;
 import 'common/models/campuspulse_exception.dart' as _ixk2ka0r;
 import 'greetings/greeting.dart' as _izw8z7ou;
+import 'polls/models/poll.dart' as _ic18ofem;
+import 'polls/models/poll_info.dart' as _idv3xllk;
+import 'polls/models/poll_option.dart' as _itz0qray;
+import 'polls/models/poll_option_info.dart' as _ii6w7w6h;
+import 'polls/models/poll_status.dart' as _ib1a8t1s;
 import 'rooms/models/join_result.dart' as _irq2lrgj;
 import 'rooms/models/participant.dart' as _iqtacuzz;
 import 'rooms/models/participant_info.dart' as _i5lw23rb;
@@ -28,6 +33,11 @@ import 'rooms/models/viewer_role.dart' as _iylsx59v;
 export 'common/models/campuspulse_error_code.dart';
 export 'common/models/campuspulse_exception.dart';
 export 'greetings/greeting.dart';
+export 'polls/models/poll.dart';
+export 'polls/models/poll_info.dart';
+export 'polls/models/poll_option.dart';
+export 'polls/models/poll_option_info.dart';
+export 'polls/models/poll_status.dart';
 export 'rooms/models/join_result.dart';
 export 'rooms/models/participant.dart';
 export 'rooms/models/participant_info.dart';
@@ -54,6 +64,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isxfh98o.CampusPulseErrorCode>,
           _is.getType<_ixk2ka0r.CampusPulseException>,
           _is.getType<_izw8z7ou.Greeting>,
+          _is.getType<_ic18ofem.Poll>,
+          _is.getType<_idv3xllk.PollInfo>,
+          _is.getType<_itz0qray.PollOption>,
+          _is.getType<_ii6w7w6h.PollOptionInfo>,
+          _is.getType<_ib1a8t1s.PollStatus>,
           _is.getType<_irq2lrgj.JoinResult>,
           _is.getType<_iqtacuzz.Participant>,
           _is.getType<_i5lw23rb.ParticipantInfo>,
@@ -66,6 +81,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isxfh98o.CampusPulseErrorCode?>,
           _is.getType<_ixk2ka0r.CampusPulseException?>,
           _is.getType<_izw8z7ou.Greeting?>,
+          _is.getType<_ic18ofem.Poll?>,
+          _is.getType<_idv3xllk.PollInfo?>,
+          _is.getType<_itz0qray.PollOption?>,
+          _is.getType<_ii6w7w6h.PollOptionInfo?>,
+          _is.getType<_ib1a8t1s.PollStatus?>,
           _is.getType<_irq2lrgj.JoinResult?>,
           _is.getType<_iqtacuzz.Participant?>,
           _is.getType<_i5lw23rb.ParticipantInfo?>,
@@ -75,13 +95,22 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iyfqziu9.RoomState?>,
           _is.getType<_ii5ebtlh.RoomStatus?>,
           _is.getType<_iylsx59v.ViewerRole?>,
+          _is.getType<List<_ii6w7w6h.PollOptionInfo>>,
           _is.getType<List<_i5lw23rb.ParticipantInfo>>,
+          _is.getType<List<_idv3xllk.PollInfo>>,
+          _is.getType<List<_idv3xllk.PollInfo>?>,
+          _is.getType<List<String>>,
         ],
         modules: const [_isp.Protocol.new],
         classNames: const [
           'CampusPulseErrorCode',
           'CampusPulseException',
           'Greeting',
+          'Poll',
+          'PollInfo',
+          'PollOption',
+          'PollOptionInfo',
+          'PollStatus',
           'JoinResult',
           'Participant',
           'ParticipantInfo',
@@ -175,6 +204,154 @@ class Protocol extends _is.DatabaseSerializationManager
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'nickname',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'poll',
+      dartName: 'Poll',
+      schema: 'public',
+      module: 'campuspulse',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'roomId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'question',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'status',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:PollStatus',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'startedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'revealedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'poll_fk_0',
+          columns: ['roomId'],
+          referenceTable: 'room',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'poll_room_status_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'roomId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'status',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'poll_option',
+      dartName: 'PollOption',
+      schema: 'public',
+      module: 'campuspulse',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pollId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'optionText',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'displayOrder',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'poll_option_fk_0',
+          columns: ['pollId'],
+          referenceTable: 'poll',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'poll_option_poll_order_unique_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'pollId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'displayOrder',
             ),
           ],
           type: 'btree',
@@ -287,6 +464,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _izw8z7ou.Greeting) {
       return _izw8z7ou.Greeting.fromJson(data) as T;
     }
+    if (t == _ic18ofem.Poll) {
+      return _ic18ofem.Poll.fromJson(data) as T;
+    }
+    if (t == _idv3xllk.PollInfo) {
+      return _idv3xllk.PollInfo.fromJson(data) as T;
+    }
+    if (t == _itz0qray.PollOption) {
+      return _itz0qray.PollOption.fromJson(data) as T;
+    }
+    if (t == _ii6w7w6h.PollOptionInfo) {
+      return _ii6w7w6h.PollOptionInfo.fromJson(data) as T;
+    }
+    if (t == _ib1a8t1s.PollStatus) {
+      return _ib1a8t1s.PollStatus.fromJson(data) as T;
+    }
     if (t == _irq2lrgj.JoinResult) {
       return _irq2lrgj.JoinResult.fromJson(data) as T;
     }
@@ -329,6 +521,22 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_ic18ofem.Poll?>()) {
+      return (data != null ? _ic18ofem.Poll.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_idv3xllk.PollInfo?>()) {
+      return (data != null ? _idv3xllk.PollInfo.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_itz0qray.PollOption?>()) {
+      return (data != null ? _itz0qray.PollOption.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ii6w7w6h.PollOptionInfo?>()) {
+      return (data != null ? _ii6w7w6h.PollOptionInfo.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ib1a8t1s.PollStatus?>()) {
+      return (data != null ? _ib1a8t1s.PollStatus.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_irq2lrgj.JoinResult?>()) {
       return (data != null ? _irq2lrgj.JoinResult.fromJson(data) : null) as T;
     }
@@ -357,11 +565,34 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iylsx59v.ViewerRole?>()) {
       return (data != null ? _iylsx59v.ViewerRole.fromJson(data) : null) as T;
     }
+    if (t == List<_ii6w7w6h.PollOptionInfo>) {
+      return (data as List)
+              .map((e) => deserialize<_ii6w7w6h.PollOptionInfo>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i5lw23rb.ParticipantInfo>) {
       return (data as List)
               .map((e) => deserialize<_i5lw23rb.ParticipantInfo>(e))
               .toList()
           as T;
+    }
+    if (t == List<_idv3xllk.PollInfo>) {
+      return (data as List)
+              .map((e) => deserialize<_idv3xllk.PollInfo>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_idv3xllk.PollInfo>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_idv3xllk.PollInfo>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<String>) {
+      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
     final modules = deserializationMetadata.modulesForDeserialization(
       t,
@@ -381,6 +612,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _isxfh98o.CampusPulseErrorCode => 'CampusPulseErrorCode',
       _ixk2ka0r.CampusPulseException => 'CampusPulseException',
       _izw8z7ou.Greeting => 'Greeting',
+      _ic18ofem.Poll => 'Poll',
+      _idv3xllk.PollInfo => 'PollInfo',
+      _itz0qray.PollOption => 'PollOption',
+      _ii6w7w6h.PollOptionInfo => 'PollOptionInfo',
+      _ib1a8t1s.PollStatus => 'PollStatus',
       _irq2lrgj.JoinResult => 'JoinResult',
       _iqtacuzz.Participant => 'Participant',
       _i5lw23rb.ParticipantInfo => 'ParticipantInfo',
@@ -410,6 +646,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CampusPulseException';
       case _izw8z7ou.Greeting():
         return 'Greeting';
+      case _ic18ofem.Poll():
+        return 'Poll';
+      case _idv3xllk.PollInfo():
+        return 'PollInfo';
+      case _itz0qray.PollOption():
+        return 'PollOption';
+      case _ii6w7w6h.PollOptionInfo():
+        return 'PollOptionInfo';
+      case _ib1a8t1s.PollStatus():
+        return 'PollStatus';
       case _irq2lrgj.JoinResult():
         return 'JoinResult';
       case _iqtacuzz.Participant():
@@ -450,6 +696,21 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'Greeting') {
       return deserialize<_izw8z7ou.Greeting>(data['data']);
+    }
+    if (dataClassName == 'Poll') {
+      return deserialize<_ic18ofem.Poll>(data['data']);
+    }
+    if (dataClassName == 'PollInfo') {
+      return deserialize<_idv3xllk.PollInfo>(data['data']);
+    }
+    if (dataClassName == 'PollOption') {
+      return deserialize<_itz0qray.PollOption>(data['data']);
+    }
+    if (dataClassName == 'PollOptionInfo') {
+      return deserialize<_ii6w7w6h.PollOptionInfo>(data['data']);
+    }
+    if (dataClassName == 'PollStatus') {
+      return deserialize<_ib1a8t1s.PollStatus>(data['data']);
     }
     if (dataClassName == 'JoinResult') {
       return deserialize<_irq2lrgj.JoinResult>(data['data']);
@@ -496,6 +757,10 @@ class Protocol extends _is.DatabaseSerializationManager
       }
     }
     switch (t) {
+      case _ic18ofem.Poll:
+        return _ic18ofem.Poll.t;
+      case _itz0qray.PollOption:
+        return _itz0qray.PollOption.t;
       case _iqtacuzz.Participant:
         return _iqtacuzz.Participant.t;
       case _irw2u4xy.Room:

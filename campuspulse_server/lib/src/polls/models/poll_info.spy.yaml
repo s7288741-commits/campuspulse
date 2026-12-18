@@ -1,0 +1,10 @@
+### Public view of a poll with its options in display order.
+class: PollInfo
+fields:
+  pollId: int
+  question: String
+  status: PollStatus
+  options: List<PollOptionInfo>
+  createdAt: DateTime
+  startedAt: DateTime?
+  revealedAt: DateTime?

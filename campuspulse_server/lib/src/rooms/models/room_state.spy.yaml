@@ -11,3 +11,10 @@ fields:
   viewerParticipantId: int?
   ### Participants ordered by join time.
   participants: List<ParticipantInfo>
+  ### The poll everyone should be looking at: the active poll if there is
+  ### one, otherwise the most recently revealed poll, otherwise null.
+  ### Never a draft (drafts would reveal upcoming questions).
+  currentPoll: PollInfo?
+  ### Host only: every poll in the room, oldest first, drafts included.
+  ### Always null for participants.
+  polls: List<PollInfo>?

@@ -1,0 +1,6 @@
+### Public view of a poll option.
+class: PollOptionInfo
+fields:
+  optionId: int
+  optionText: String
+  displayOrder: int

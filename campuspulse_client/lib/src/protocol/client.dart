@@ -13,6 +13,8 @@
 import 'dart:async' as _ida;
 import 'package:campuspulse_client/src/protocol/greetings/greeting.dart'
     as _ibpc0vme;
+import 'package:campuspulse_client/src/protocol/polls/models/poll_info.dart'
+    as _ie79a0zp;
 import 'package:campuspulse_client/src/protocol/rooms/models/join_result.dart'
     as _icvnpqia;
 import 'package:campuspulse_client/src/protocol/rooms/models/room_created.dart'
@@ -39,6 +41,58 @@ class EndpointGreeting extends _isc.EndpointRef {
         'hello',
         {'name': name},
       );
+}
+
+/// Poll lifecycle. Called from Flutter as `client.poll.<method>(...)`.
+/// {@category Endpoint}
+class EndpointPoll extends _isc.EndpointRef {
+  EndpointPoll(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'poll';
+
+  /// Host creates a poll (status `draft`, invisible to participants).
+  ///
+  /// Input: question 1-200 characters; 2-6 options, each 1-80 characters,
+  /// no duplicates (ignoring case). Options keep the given order.
+  ///
+  /// Errors: `invalidInput`, `roomNotFound`, `roomEnded`,
+  /// `unauthorized` (bad token), `forbidden` (participant token).
+  _ida.Future<_ie79a0zp.PollInfo> createPoll(
+    String roomCode,
+    String hostToken,
+    String question,
+    List<String> options,
+  ) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    'poll',
+    'createPoll',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'question': question,
+      'options': options,
+    },
+  );
+
+  /// Host starts a draft poll: it becomes `active` and the room `live`.
+  /// Only one poll per room can be active at a time.
+  ///
+  /// Errors: `roomNotFound`, `roomEnded`, `pollNotFound` (not in this room),
+  /// `invalidPollTransition` (not a draft, or another poll is active),
+  /// `unauthorized`, `forbidden`.
+  _ida.Future<_ie79a0zp.PollInfo> startPoll(
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    'poll',
+    'startPoll',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'pollId': pollId,
+    },
+  );
 }
 
 /// Room lifecycle. Called from Flutter as `client.room.<method>(...)`.
@@ -131,11 +185,14 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointGreeting greeting = EndpointGreeting(this);
 
+  late final EndpointPoll poll = EndpointPoll(this);
+
   late final EndpointRoom room = EndpointRoom(this);
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'greeting': greeting,
+    'poll': poll,
     'room': room,
   };
 

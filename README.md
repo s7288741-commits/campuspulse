@@ -45,8 +45,8 @@ dart test
 | Phase | Status |
 |---|---|
 | 0. Project setup | ✅ done |
-| 1. Rooms & participants (`createRoom`, `joinRoom`, `getRoomState`) | ✅ done, 36 tests passing |
-| 2. Polls | planned |
+| 1. Rooms & participants (`createRoom`, `joinRoom`, `getRoomState`) | ✅ done |
+| 2. Polls (`createPoll`, `startPoll`) | ✅ done (53 tests passing in total) |
 | 3. Voting | planned |
 | 4. Results, streaming, end room | planned |
 | 5. Integration | planned |

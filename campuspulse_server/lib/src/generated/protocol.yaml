@@ -1,5 +1,8 @@
 greeting:
   - hello:
+poll:
+  - createPoll:
+  - startPoll:
 room:
   - createRoom:
   - joinRoom:

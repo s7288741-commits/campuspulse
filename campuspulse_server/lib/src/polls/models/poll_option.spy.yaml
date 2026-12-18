@@ -1,0 +1,15 @@
+### One answer choice of a poll. Database row (serverOnly); clients receive
+### [PollOptionInfo].
+class: PollOption
+serverOnly: true
+table: poll_option
+fields:
+  ### Owning poll. Deleting a poll deletes its options.
+  pollId: int, relation(parent=poll, onDelete=Cascade)
+  optionText: String
+  ### 0-based position, as entered by the host.
+  displayOrder: int
+indexes:
+  poll_option_poll_order_unique_idx:
+    fields: pollId, displayOrder
+    unique: true

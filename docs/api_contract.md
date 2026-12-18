@@ -1,7 +1,7 @@
 # CampusPulse API contract (for the Flutter app)
 
 Generated client: `campuspulse_client`. Call as `client.<endpoint>.<method>(...)`.
-Status: **Phase 1 endpoints are live and tested.** Later phases are marked *planned*.
+Status: **Phases 1–2 endpoints are live and tested.** Later phases are marked *planned*.
 
 ## Errors (all endpoints)
 Every expected failure throws `CampusPulseException` with a `code`:
@@ -63,17 +63,44 @@ Anything else (network down, server bug) arrives as a generic client exception: 
 | | |
 |---|---|
 | Auth | host token **or** participant token *of this room* |
-| Returns | `RoomState` read from PostgreSQL |
+| Returns | `RoomState` read from PostgreSQL, including `currentPoll` (and `polls` for the host) |
 | Errors | `invalidInput`, `roomNotFound`, `unauthorized` |
 | Use | app start, reconnect, late join, after any missed stream event |
 
 ### `streamRoom`, `endRoom`: *planned, Phase 4*
 
-## poll endpoint: *planned, Phases 2–4*
-`createPoll`, `startPoll`, `submitVote`, `revealResults`.
+## poll endpoint
+
+Lifecycle: `draft → active → revealed` (one way). At most **one active poll per room**.
+
+### `createPoll(String roomCode, String hostToken, String question, List<String> options) → PollInfo` ✅
+| | |
+|---|---|
+| Auth | host of this room |
+| Input | `question`: 1–200 chars; `options`: 2–6 items, each 1–80 chars, no duplicates (ignoring case); order kept |
+| Returns | `PollInfo` with `status = draft` |
+| Errors | `invalidInput`, `roomNotFound`, `roomEnded`, `unauthorized`, `forbidden` |
+| DB | inserts `poll` + its `poll_option` rows in one transaction |
+| Visibility | drafts are shown to the host only (`RoomState.polls`) |
+
+### `startPoll(String roomCode, String hostToken, int pollId) → PollInfo` ✅
+| | |
+|---|---|
+| Auth | host of this room |
+| Returns | `PollInfo` with `status = active` |
+| Errors | `pollNotFound` (not in this room), `invalidPollTransition` (not a draft / another poll active), `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden` |
+| DB | poll → `active`; room `waiting → live` |
+| Stream | will emit `pollStarted` (Phase 4) |
+
+### `submitVote`, `revealResults`: *planned, Phases 3–4*
 Agreed rules: before reveal, participants see only the total vote count; reveal closes voting.
 
+
 ## Models
-- `RoomState { room: RoomInfo, viewerRole: ViewerRole, viewerParticipantId: int?, participants: List<ParticipantInfo> }`
+- `RoomState { room: RoomInfo, viewerRole: ViewerRole, viewerParticipantId: int?, participants: List<ParticipantInfo>, currentPoll: PollInfo?, polls: List<PollInfo>? }`
+  - `currentPoll`: the active poll, else the most recently revealed one, else null. Never a draft.
+  - `polls`: host only (null for participants): every poll, oldest first, drafts included.
+- `PollInfo { pollId, question, status: PollStatus(draft|active|revealed), options: List<PollOptionInfo>, createdAt, startedAt?, revealedAt? }`
+- `PollOptionInfo { optionId, optionText, displayOrder }` (sorted by `displayOrder`)
 - `RoomInfo { roomId, roomCode, roomName, status: RoomStatus(waiting|live|ended), createdAt, endedAt? }`
 - `ParticipantInfo { participantId, nickname, joinedAt }` (ordered by join time)

@@ -8,6 +8,10 @@ import 'tokens.dart';
 abstract final class Validate {
   static const roomNameMaxLength = 60;
   static const nicknameMaxLength = 24;
+  static const questionMaxLength = 200;
+  static const optionMaxLength = 80;
+  static const minOptions = 2;
+  static const maxOptions = 6;
 
   static final RegExp _whitespace = RegExp(r'\s+');
   static final RegExp _controlChars = RegExp(r'[\u0000-\u001F\u007F]');
@@ -19,6 +23,38 @@ abstract final class Validate {
   /// Trims and collapses whitespace; 1-24 characters.
   static String nickname(String raw) =>
       _text(raw, field: 'Nickname', maxLength: nicknameMaxLength);
+
+  /// Trims and collapses whitespace; 1-200 characters.
+  static String question(String raw) =>
+      _text(raw, field: 'Question', maxLength: questionMaxLength);
+
+  /// 2-6 options, each 1-80 characters after trimming, no duplicates
+  /// (ignoring case). Order is preserved.
+  static List<String> options(List<String> raw) {
+    if (raw.length < minOptions || raw.length > maxOptions) {
+      throw cpError(
+        CampusPulseErrorCode.invalidInput,
+        'A poll needs between $minOptions and $maxOptions options.',
+      );
+    }
+    final cleaned = <String>[];
+    final seen = <String>{};
+    for (var i = 0; i < raw.length; i++) {
+      final option = _text(
+        raw[i],
+        field: 'Option ${i + 1}',
+        maxLength: optionMaxLength,
+      );
+      if (!seen.add(option.toLowerCase())) {
+        throw cpError(
+          CampusPulseErrorCode.invalidInput,
+          'Options must be different from each other ("$option" repeats).',
+        );
+      }
+      cleaned.add(option);
+    }
+    return cleaned;
+  }
 
   /// Accepts lower case and surrounding spaces ("k7qm2x " -> "K7QM2X").
   static String roomCode(String raw) {
