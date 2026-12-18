@@ -1,7 +1,7 @@
 # CampusPulse API contract (for the Flutter app)
 
 Generated client: `campuspulse_client`. Call as `client.<endpoint>.<method>(...)`.
-Status: **Phases 1–2 endpoints are live and tested.** Later phases are marked *planned*.
+Status: **Phases 1–3 endpoints are live and tested.** Later phases are marked *planned*.
 
 ## Errors (all endpoints)
 Every expected failure throws `CampusPulseException` with a `code`:
@@ -92,14 +92,27 @@ Lifecycle: `draft → active → revealed` (one way). At most **one active poll 
 | DB | poll → `active`; room `waiting → live` |
 | Stream | will emit `pollStarted` (Phase 4) |
 
-### `submitVote`, `revealResults`: *planned, Phases 3–4*
+### `submitVote(String roomCode, String participantToken, int pollId, int optionId) → VoteReceipt` ✅
+| | |
+|---|---|
+| Auth | participant of this room (the host cannot vote: `forbidden`) |
+| Returns | `VoteReceipt { pollId, optionId, totalVotes, votedAt }`: total only, no per-option counts |
+| Errors | `unauthorized`, `forbidden`, `roomNotFound`, `roomEnded`, `pollNotFound` (not in this room), `pollNotActive` (draft or revealed), `invalidOption` (option of another poll), `alreadyVoted` |
+| DB | inserts one `vote`; PostgreSQL enforces one vote per participant per poll |
+| Note | `totalVotes` is a snapshot at the moment of voting; use `RoomState.currentPollTotalVotes` or the stream for the live number |
+| Stream | will emit a vote-count update (Phase 4) |
+| UI tip | on `alreadyVoted`, call `getRoomState` and show the vote from `viewerVoteOptionId` |
+
+### `revealResults`: *planned, Phase 4*
 Agreed rules: before reveal, participants see only the total vote count; reveal closes voting.
 
 
 ## Models
-- `RoomState { room: RoomInfo, viewerRole: ViewerRole, viewerParticipantId: int?, participants: List<ParticipantInfo>, currentPoll: PollInfo?, polls: List<PollInfo>? }`
+- `RoomState { room, viewerRole, viewerParticipantId?, participants, currentPoll?, polls?, currentPollTotalVotes?, viewerVoteOptionId? }`
   - `currentPoll`: the active poll, else the most recently revealed one, else null. Never a draft.
   - `polls`: host only (null for participants): every poll, oldest first, drafts included.
+  - `currentPollTotalVotes`: votes in `currentPoll` (null if no current poll).
+  - `viewerVoteOptionId`: the caller's own vote in `currentPoll`; null if not voted, or for the host.
 - `PollInfo { pollId, question, status: PollStatus(draft|active|revealed), options: List<PollOptionInfo>, createdAt, startedAt?, revealedAt? }`
 - `PollOptionInfo { optionId, optionText, displayOrder }` (sorted by `displayOrder`)
 - `RoomInfo { roomId, roomCode, roomName, status: RoomStatus(waiting|live|ended), createdAt, endedAt? }`

@@ -21,6 +21,8 @@ import 'package:campuspulse_client/src/protocol/rooms/models/room_created.dart'
     as _iisujq0u;
 import 'package:campuspulse_client/src/protocol/rooms/models/room_state.dart'
     as _ir4z6bl1;
+import 'package:campuspulse_client/src/protocol/votes/models/vote_receipt.dart'
+    as _iy9kuwdm;
 import 'package:http/http.dart' as _i85jenna;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'protocol.dart' as _il2as5qe;
@@ -91,6 +93,30 @@ class EndpointPoll extends _isc.EndpointRef {
       'roomCode': roomCode,
       'hostToken': hostToken,
       'pollId': pollId,
+    },
+  );
+
+  /// Participant casts their single vote in an active poll.
+  ///
+  /// Returns a [VoteReceipt] with the total number of votes only (per-option
+  /// counts stay hidden until the host reveals results).
+  ///
+  /// Errors: `unauthorized`, `forbidden` (host token), `roomNotFound`,
+  /// `roomEnded`, `pollNotFound` (not in this room), `pollNotActive`,
+  /// `invalidOption` (option of another poll), `alreadyVoted`.
+  _ida.Future<_iy9kuwdm.VoteReceipt> submitVote(
+    String roomCode,
+    String participantToken,
+    int pollId,
+    int optionId,
+  ) => caller.callServerEndpoint<_iy9kuwdm.VoteReceipt>(
+    'poll',
+    'submitVote',
+    {
+      'roomCode': roomCode,
+      'participantToken': participantToken,
+      'pollId': pollId,
+      'optionId': optionId,
     },
   );
 }

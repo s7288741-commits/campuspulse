@@ -6,6 +6,7 @@ import '../common/tokens.dart';
 import '../common/validation.dart';
 import '../generated/protocol.dart';
 import '../polls/poll_views.dart';
+import '../votes/vote_service.dart';
 import 'room_codes.dart';
 
 /// Room business logic. Endpoints stay thin and call into here.
@@ -128,11 +129,21 @@ abstract final class RoomService {
       orderBy: (t) => t.id,
     );
     final polls = await PollViews.forRoom(session, room.id!);
+    final currentPoll = PollViews.current(polls);
+    final (int, int?)? progress = currentPoll == null
+        ? null
+        : await VoteService.progress(
+            session,
+            currentPoll.pollId,
+            viewerParticipantId,
+          );
     return RoomState(
       room: toInfo(room),
       viewerRole: viewerRole,
       viewerParticipantId: viewerParticipantId,
-      currentPoll: PollViews.current(polls),
+      currentPoll: currentPoll,
+      currentPollTotalVotes: progress?.$1,
+      viewerVoteOptionId: progress?.$2,
       // Drafts are host-only: participants must not see upcoming questions.
       polls: viewerRole == ViewerRole.host ? polls : null,
       participants: [

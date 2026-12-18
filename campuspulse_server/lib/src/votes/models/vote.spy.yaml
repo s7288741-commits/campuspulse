@@ -1,0 +1,19 @@
+### One participant's vote in one poll. Database row (serverOnly).
+class: Vote
+serverOnly: true
+table: vote
+fields:
+  pollId: int, relation(parent=poll, onDelete=Cascade)
+  participantId: int, relation(parent=participant, onDelete=Cascade)
+  ### Must belong to the same poll; checked by the server inside the vote
+  ### transaction (options are never edited after creation).
+  optionId: int, relation(parent=poll_option, onDelete=Cascade)
+  createdAt: DateTime
+indexes:
+  ### The one-vote-per-poll rule, enforced by PostgreSQL itself.
+  vote_poll_participant_unique_idx:
+    fields: pollId, participantId
+    unique: true
+  ### Speeds up per-option counting for results.
+  vote_poll_option_idx:
+    fields: pollId, optionId

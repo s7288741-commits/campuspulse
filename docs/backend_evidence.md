@@ -195,3 +195,86 @@ reveal closes voting; tokens are passed as endpoint parameters.
   succeed. The test reproduces exactly that (2 active polls) when the lock is removed.
 - **Why transactions:** a poll without its options must never exist, even if the server crashes mid-write.
 - **Why drafts are hidden:** participants could otherwise read upcoming questions from the API.
+
+---
+
+## Phase 3 — Voting system ✅
+
+**Date:** 2026-12-18
+
+### Source files
+| File | Role |
+|---|---|
+| `lib/src/votes/models/vote.spy.yaml` | DB table (`serverOnly`) |
+| `lib/src/votes/models/vote_receipt.spy.yaml` | Public response (total only) |
+| `lib/src/votes/vote_service.dart` | The 7-step validated, transactional vote |
+| `lib/src/polls/poll_endpoint.dart` | + `submitVote` (blueprint name `poll.submitVote`) |
+| `lib/src/rooms/models/room_state.spy.yaml` | + `currentPollTotalVotes`, `viewerVoteOptionId` |
+
+### Database (migration `20261218154650428`, only adds a table)
+| Constraint | Purpose |
+|---|---|
+| `vote_poll_participant_unique_idx` UNIQUE(pollId, participantId) | **One vote per participant per poll, enforced by PostgreSQL** |
+| `vote_fk_0/1/2` → poll, participant, poll_option (CASCADE) | Every vote references real rows |
+| `vote_poll_option_idx` (pollId, optionId) | Fast per-option counting for results |
+
+"Option belongs to this poll" cannot be a composite foreign key in Serverpod's ORM; it is checked
+inside the vote transaction, and options are never edited after creation.
+
+### submitVote: checks in order (one transaction, room row `FOR SHARE`)
+1. Token → participant **of this room** (`unauthorized`; host gets `forbidden`)
+2. Room not ended, read from the locked row (`roomEnded`)
+3. Poll belongs to this room (`pollNotFound`)
+4. Poll is active (`pollNotActive`)
+5. Option belongs to this poll (`invalidOption`)
+6. Early duplicate check (`alreadyVoted`)
+7. Insert; a racing duplicate hits the unique index → `alreadyVoted`, transaction rolled back
+
+### Tests executed
+| Suite | Result |
+|---|---|
+| Vote tests (15), including 2 real-concurrency tests | ✅ pass, **5 consecutive runs** |
+| **Total `dart test`** | ✅ **68/68 passed**; `dart analyze`: no issues |
+
+**Concurrency results:**
+| Scenario | Result |
+|---|---|
+| Same participant, 2 votes at the same instant, 10 rounds | exactly 1 saved, the other `alreadyVoted`, every round |
+| 25 participants voting at the same instant | 25 saved; per-option counts 9/8/8 exactly |
+| Duplicate row inserted directly, bypassing the endpoint | PostgreSQL raises `vote_poll_participant_unique_idx` violation |
+
+**Mutation checks:**
+| Deliberate bug | Result |
+|---|---|
+| Option not checked against poll | ✅ caught |
+| Poll status not checked | ✅ caught (2 tests) |
+| Poll not checked against room | ✅ caught |
+| **App's early duplicate check removed** | **all tests still pass: the database constraint alone prevents duplicates** |
+| Early check **and** unique-violation handling removed | ✅ caught (2 tests) |
+
+### A test bug found and fixed (honest record)
+The first version of the 25-voter test expected some receipt to show `totalVotes = 25`. It failed once
+(max was 23) and passed once by luck: it was **flaky**. Cause: each receipt counts votes inside its own
+transaction and cannot see votes committing at the same instant, so a receipt's total is a lower bound.
+The test now checks every receipt is within 1–25 and that the **database total afterwards is exactly 25**.
+Verified stable over 5 consecutive runs. No product data was ever lost.
+
+### Live server check (real HTTP)
+| Step | Observed |
+|---|---|
+| Vote before poll started | `pollNotActive` |
+| Ada votes Yes | saved, total 1 |
+| Ada votes again | `alreadyVoted` |
+| Bob votes No | total 2; receipt keys only `optionId, pollId, totalVotes, votedAt` |
+| Host tries to vote | `forbidden` |
+| Bogus option id | `invalidOption` |
+| Ada reconnects (getRoomState) | sees her vote (Yes) and total 2 |
+| PostgreSQL rows | exactly Ada→Yes, Bob→No |
+| Raw tokens in server log | 0 |
+
+### What to explain to judges
+- **Two layers against duplicate votes:** an app check for a friendly message, and a PostgreSQL unique
+  index as the real guarantee. Mutation M4 proves the database alone is enough.
+- **Why `FOR SHARE` on the room:** votes don't block each other, but reveal and end-room will lock
+  `FOR UPDATE`, so no vote can slip in "during" a reveal.
+- **Why IDs can't be abused:** poll and option ids are checked against the room the *token* belongs to.

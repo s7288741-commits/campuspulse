@@ -23,6 +23,8 @@ import 'package:campuspulse_server/src/generated/rooms/models/room_created.dart'
     as _id22aiya;
 import 'package:campuspulse_server/src/generated/rooms/models/room_state.dart'
     as _iotfzeuf;
+import 'package:campuspulse_server/src/generated/votes/models/vote_receipt.dart'
+    as _i3ff4r0j;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_test/serverpod_test.dart' as _ist;
 import 'package:campuspulse_server/src/generated/protocol.dart';
@@ -308,6 +310,45 @@ class _PollEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_iiirsmi1.PollInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i3ff4r0j.VoteReceipt> submitVote(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    int optionId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'submitVote',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'submitVote',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'participantToken': participantToken,
+            'pollId': pollId,
+            'optionId': optionId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i3ff4r0j.VoteReceipt>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

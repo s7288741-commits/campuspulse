@@ -1,0 +1,147 @@
+import 'package:serverpod/serverpod.dart';
+
+import '../common/errors.dart';
+import '../common/room_access.dart';
+import '../generated/protocol.dart';
+
+/// Vote business logic.
+abstract final class VoteService {
+  static const _uniqueVoteIndex = 'vote_poll_participant_unique_idx';
+
+  /// Saves one vote. Identity comes only from [participantToken]; [pollId]
+  /// and [optionId] are references that are checked against the caller's room.
+  static Future<VoteReceipt> submit(
+    Session session,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    int optionId,
+  ) async {
+    // 1. Authenticate: a participant of THIS room (host cannot vote).
+    final access = await Access.participant(
+      session,
+      roomCode,
+      participantToken,
+    );
+    final participant = access.participant!;
+
+    try {
+      return await session.db.transaction((tx) async {
+        // 2. FOR SHARE on the room row: many votes can run at once, but a
+        //    reveal or end-room (which lock FOR UPDATE) waits for them, so a
+        //    vote is either fully counted before the reveal or rejected after.
+        final room = await Room.db.findById(
+          session,
+          access.room.id!,
+          transaction: tx,
+          lockMode: LockMode.forShare,
+        );
+        if (room == null) {
+          throw cpError(CampusPulseErrorCode.roomNotFound, 'Room not found.');
+        }
+        if (room.status == RoomStatus.ended) {
+          throw cpError(CampusPulseErrorCode.roomEnded, 'This room has ended.');
+        }
+
+        // 3. The poll must belong to this room.
+        final poll = await Poll.db.findFirstRow(
+          session,
+          where: (t) => t.id.equals(pollId) & t.roomId.equals(room.id!),
+          transaction: tx,
+        );
+        if (poll == null) {
+          throw cpError(
+            CampusPulseErrorCode.pollNotFound,
+            'No poll with that id in this room.',
+          );
+        }
+
+        // 4. The poll must be accepting votes.
+        if (poll.status != PollStatus.active) {
+          throw cpError(
+            CampusPulseErrorCode.pollNotActive,
+            poll.status == PollStatus.draft
+                ? 'This poll has not started yet.'
+                : 'Voting for this poll is closed.',
+          );
+        }
+
+        // 5. The option must belong to this exact poll.
+        final option = await PollOption.db.findFirstRow(
+          session,
+          where: (t) => t.id.equals(optionId) & t.pollId.equals(poll.id!),
+          transaction: tx,
+        );
+        if (option == null) {
+          throw cpError(
+            CampusPulseErrorCode.invalidOption,
+            'That option does not belong to this poll.',
+          );
+        }
+
+        // 6. Friendly early answer for the normal "voted twice" case.
+        final existing = await Vote.db.findFirstRow(
+          session,
+          where: (t) =>
+              t.pollId.equals(poll.id!) &
+              t.participantId.equals(participant.id!),
+          transaction: tx,
+        );
+        if (existing != null) throw _alreadyVoted();
+
+        // 7. Insert. If two requests from the same participant race past
+        //    step 6, the unique index lets exactly one insert succeed; the
+        //    other raises a unique violation, handled below.
+        final vote = await Vote.db.insertRow(
+          session,
+          Vote(
+            pollId: poll.id!,
+            participantId: participant.id!,
+            optionId: option.id!,
+            createdAt: DateTime.now().toUtc(),
+          ),
+          transaction: tx,
+        );
+        final total = await Vote.db.count(
+          session,
+          where: (t) => t.pollId.equals(poll.id!),
+          transaction: tx,
+        );
+        return VoteReceipt(
+          pollId: vote.pollId,
+          optionId: vote.optionId,
+          totalVotes: total,
+          votedAt: vote.createdAt,
+        );
+      });
+    } on DatabaseUniqueViolationException catch (e) {
+      // The transaction was rolled back; nothing was saved for this request.
+      if (e.constraintName == _uniqueVoteIndex) throw _alreadyVoted();
+      rethrow;
+    }
+  }
+
+  static CampusPulseException _alreadyVoted() => cpError(
+    CampusPulseErrorCode.alreadyVoted,
+    'You have already voted in this poll.',
+  );
+
+  /// Total votes in [pollId], and the option [participantId] chose (if any).
+  static Future<(int total, int? optionId)> progress(
+    Session session,
+    int pollId,
+    int? participantId,
+  ) async {
+    final total = await Vote.db.count(
+      session,
+      where: (t) => t.pollId.equals(pollId),
+    );
+    if (participantId == null) return (total, null);
+    final mine = await Vote.db.findFirstRow(
+      session,
+      where: (t) =>
+          t.pollId.equals(pollId) & t.participantId.equals(participantId),
+    );
+    return (total, mine?.optionId);
+  }
+}

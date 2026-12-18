@@ -18,3 +18,8 @@ fields:
   ### Host only: every poll in the room, oldest first, drafts included.
   ### Always null for participants.
   polls: List<PollInfo>?
+  ### Number of votes cast in currentPoll (null when there is no current poll).
+  currentPollTotalVotes: int?
+  ### The option the caller voted for in currentPoll; null if they have not
+  ### voted, or if the caller is the host.
+  viewerVoteOptionId: int?

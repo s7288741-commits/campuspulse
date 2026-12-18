@@ -3,6 +3,7 @@ greeting:
 poll:
   - createPoll:
   - startPoll:
+  - submitVote:
 room:
   - createRoom:
   - joinRoom:

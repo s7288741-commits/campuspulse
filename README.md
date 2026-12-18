@@ -46,8 +46,8 @@ dart test
 |---|---|
 | 0. Project setup | ✅ done |
 | 1. Rooms & participants (`createRoom`, `joinRoom`, `getRoomState`) | ✅ done |
-| 2. Polls (`createPoll`, `startPoll`) | ✅ done (53 tests passing in total) |
-| 3. Voting | planned |
+| 2. Polls (`createPoll`, `startPoll`) | ✅ done |
+| 3. Voting (`submitVote`) | ✅ done (68 tests passing in total) |
 | 4. Results, streaming, end room | planned |
 | 5. Integration | planned |
 | 6. Serverpod Cloud deployment | planned |

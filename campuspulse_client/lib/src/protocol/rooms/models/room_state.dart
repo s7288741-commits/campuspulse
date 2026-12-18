@@ -30,6 +30,8 @@ abstract class RoomState
     required this.participants,
     this.currentPoll,
     this.polls,
+    this.currentPollTotalVotes,
+    this.viewerVoteOptionId,
   });
 
   factory RoomState({
@@ -39,6 +41,8 @@ abstract class RoomState
     required List<_iq4vo69h.ParticipantInfo> participants,
     _i396hcqo.PollInfo? currentPoll,
     List<_i396hcqo.PollInfo>? polls,
+    int? currentPollTotalVotes,
+    int? viewerVoteOptionId,
   }) = _RoomStateImpl;
 
   factory RoomState.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -64,6 +68,8 @@ abstract class RoomState
           : _ios9a6x4.Protocol().deserialize<List<_i396hcqo.PollInfo>>(
               jsonSerialization['polls'],
             ),
+      currentPollTotalVotes: jsonSerialization['currentPollTotalVotes'] as int?,
+      viewerVoteOptionId: jsonSerialization['viewerVoteOptionId'] as int?,
     );
   }
 
@@ -87,6 +93,13 @@ abstract class RoomState
   /// Always null for participants.
   List<_i396hcqo.PollInfo>? polls;
 
+  /// Number of votes cast in currentPoll (null when there is no current poll).
+  int? currentPollTotalVotes;
+
+  /// The option the caller voted for in currentPoll; null if they have not
+  /// voted, or if the caller is the host.
+  int? viewerVoteOptionId;
+
   /// Returns a shallow copy of this [RoomState]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -98,6 +111,8 @@ abstract class RoomState
     _i396hcqo.PollInfo? currentPoll = const _UndefinedRoomState$currentPoll(),
     List<_i396hcqo.PollInfo>? polls =
         const _isc.$UndefinedList<_i396hcqo.PollInfo>(),
+    int? currentPollTotalVotes,
+    int? viewerVoteOptionId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -110,6 +125,9 @@ abstract class RoomState
       'participants': participants.toJson(valueToJson: (v) => v.toJson()),
       if (currentPoll != null) 'currentPoll': currentPoll?.toJson(),
       if (polls != null) 'polls': polls?.toJson(valueToJson: (v) => v.toJson()),
+      if (currentPollTotalVotes != null)
+        'currentPollTotalVotes': currentPollTotalVotes,
+      if (viewerVoteOptionId != null) 'viewerVoteOptionId': viewerVoteOptionId,
     };
   }
 
@@ -127,6 +145,9 @@ abstract class RoomState
       if (currentPoll != null) 'currentPoll': currentPoll?.toJsonForProtocol(),
       if (polls != null)
         'polls': polls?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (currentPollTotalVotes != null)
+        'currentPollTotalVotes': currentPollTotalVotes,
+      if (viewerVoteOptionId != null) 'viewerVoteOptionId': viewerVoteOptionId,
     };
   }
 
@@ -151,6 +172,8 @@ class _RoomStateImpl extends RoomState {
     required List<_iq4vo69h.ParticipantInfo> participants,
     _i396hcqo.PollInfo? currentPoll,
     List<_i396hcqo.PollInfo>? polls,
+    int? currentPollTotalVotes,
+    int? viewerVoteOptionId,
   }) : super._(
          room: room,
          viewerRole: viewerRole,
@@ -158,6 +181,8 @@ class _RoomStateImpl extends RoomState {
          participants: participants,
          currentPoll: currentPoll,
          polls: polls,
+         currentPollTotalVotes: currentPollTotalVotes,
+         viewerVoteOptionId: viewerVoteOptionId,
        );
 
   /// Returns a shallow copy of this [RoomState]
@@ -172,6 +197,8 @@ class _RoomStateImpl extends RoomState {
     _i396hcqo.PollInfo? currentPoll = const _UndefinedRoomState$currentPoll(),
     List<_i396hcqo.PollInfo>? polls =
         const _isc.$UndefinedList<_i396hcqo.PollInfo>(),
+    Object? currentPollTotalVotes = _Undefined,
+    Object? viewerVoteOptionId = _Undefined,
   }) {
     return RoomState(
       room: room ?? this.room.copyWith(),
@@ -187,6 +214,12 @@ class _RoomStateImpl extends RoomState {
       polls: polls is _isc.UndefinedSentinel
           ? this.polls?.map((e0) => e0.copyWith()).toList()
           : polls,
+      currentPollTotalVotes: currentPollTotalVotes is int?
+          ? currentPollTotalVotes
+          : this.currentPollTotalVotes,
+      viewerVoteOptionId: viewerVoteOptionId is int?
+          ? viewerVoteOptionId
+          : this.viewerVoteOptionId,
     );
   }
 }

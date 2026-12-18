@@ -140,6 +140,43 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pollId'],
                   ),
         ),
+        'submitVote': _is.MethodConnector(
+          name: 'submitVote',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'participantToken': _is.ParameterDescription(
+              name: 'participantToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'optionId': _is.ParameterDescription(
+              name: 'optionId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).submitVote(
+                    session,
+                    params['roomCode'],
+                    params['participantToken'],
+                    params['pollId'],
+                    params['optionId'],
+                  ),
+        ),
       },
     );
     connectors['room'] = _is.EndpointConnector(

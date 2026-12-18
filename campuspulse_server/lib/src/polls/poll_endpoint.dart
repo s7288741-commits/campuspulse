@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import '../votes/vote_service.dart';
 import 'poll_service.dart';
 
 /// Poll lifecycle. Called from Flutter as `client.poll.<method>(...)`.
@@ -32,4 +33,26 @@ class PollEndpoint extends Endpoint {
     String hostToken,
     int pollId,
   ) => PollService.start(session, roomCode, hostToken, pollId);
+
+  /// Participant casts their single vote in an active poll.
+  ///
+  /// Returns a [VoteReceipt] with the total number of votes only (per-option
+  /// counts stay hidden until the host reveals results).
+  ///
+  /// Errors: `unauthorized`, `forbidden` (host token), `roomNotFound`,
+  /// `roomEnded`, `pollNotFound` (not in this room), `pollNotActive`,
+  /// `invalidOption` (option of another poll), `alreadyVoted`.
+  Future<VoteReceipt> submitVote(
+    Session session,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    int optionId,
+  ) => VoteService.submit(
+    session,
+    roomCode,
+    participantToken,
+    pollId,
+    optionId,
+  );
 }

@@ -30,6 +30,8 @@ import 'rooms/models/room_info.dart' as _izwsg8d2;
 import 'rooms/models/room_state.dart' as _iyfqziu9;
 import 'rooms/models/room_status.dart' as _ii5ebtlh;
 import 'rooms/models/viewer_role.dart' as _iylsx59v;
+import 'votes/models/vote.dart' as _izdgxazm;
+import 'votes/models/vote_receipt.dart' as _i6vc5j5w;
 export 'common/models/campuspulse_error_code.dart';
 export 'common/models/campuspulse_exception.dart';
 export 'greetings/greeting.dart';
@@ -47,6 +49,8 @@ export 'rooms/models/room_info.dart';
 export 'rooms/models/room_state.dart';
 export 'rooms/models/room_status.dart';
 export 'rooms/models/viewer_role.dart';
+export 'votes/models/vote.dart';
+export 'votes/models/vote_receipt.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
     implements _is.DatabaseProtocolDeserializationProvider {
@@ -78,6 +82,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iyfqziu9.RoomState>,
           _is.getType<_ii5ebtlh.RoomStatus>,
           _is.getType<_iylsx59v.ViewerRole>,
+          _is.getType<_izdgxazm.Vote>,
+          _is.getType<_i6vc5j5w.VoteReceipt>,
           _is.getType<_isxfh98o.CampusPulseErrorCode?>,
           _is.getType<_ixk2ka0r.CampusPulseException?>,
           _is.getType<_izw8z7ou.Greeting?>,
@@ -95,6 +101,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iyfqziu9.RoomState?>,
           _is.getType<_ii5ebtlh.RoomStatus?>,
           _is.getType<_iylsx59v.ViewerRole?>,
+          _is.getType<_izdgxazm.Vote?>,
+          _is.getType<_i6vc5j5w.VoteReceipt?>,
           _is.getType<List<_ii6w7w6h.PollOptionInfo>>,
           _is.getType<List<_i5lw23rb.ParticipantInfo>>,
           _is.getType<List<_idv3xllk.PollInfo>>,
@@ -120,6 +128,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'RoomState',
           'RoomStatus',
           'ViewerRole',
+          'Vote',
+          'VoteReceipt',
         ],
       );
 
@@ -429,6 +439,114 @@ class Protocol extends _is.DatabaseSerializationManager
       ],
       managed: true,
     ),
+    _isp.TableDefinition(
+      name: 'vote',
+      dartName: 'Vote',
+      schema: 'public',
+      module: 'campuspulse',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pollId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'participantId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'optionId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'vote_fk_0',
+          columns: ['pollId'],
+          referenceTable: 'poll',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'vote_fk_1',
+          columns: ['participantId'],
+          referenceTable: 'participant',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'vote_fk_2',
+          columns: ['optionId'],
+          referenceTable: 'poll_option',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'vote_poll_participant_unique_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'pollId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'participantId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'vote_poll_option_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'pollId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'optionId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
   ];
 
   static String? getClassNameFromObjectJson(dynamic data) =>
@@ -506,6 +624,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iylsx59v.ViewerRole) {
       return _iylsx59v.ViewerRole.fromJson(data) as T;
     }
+    if (t == _izdgxazm.Vote) {
+      return _izdgxazm.Vote.fromJson(data) as T;
+    }
+    if (t == _i6vc5j5w.VoteReceipt) {
+      return _i6vc5j5w.VoteReceipt.fromJson(data) as T;
+    }
     if (t == _is.getType<_isxfh98o.CampusPulseErrorCode?>()) {
       return (data != null
               ? _isxfh98o.CampusPulseErrorCode.fromJson(data)
@@ -564,6 +688,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iylsx59v.ViewerRole?>()) {
       return (data != null ? _iylsx59v.ViewerRole.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_izdgxazm.Vote?>()) {
+      return (data != null ? _izdgxazm.Vote.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i6vc5j5w.VoteReceipt?>()) {
+      return (data != null ? _i6vc5j5w.VoteReceipt.fromJson(data) : null) as T;
     }
     if (t == List<_ii6w7w6h.PollOptionInfo>) {
       return (data as List)
@@ -626,6 +756,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _iyfqziu9.RoomState => 'RoomState',
       _ii5ebtlh.RoomStatus => 'RoomStatus',
       _iylsx59v.ViewerRole => 'ViewerRole',
+      _izdgxazm.Vote => 'Vote',
+      _i6vc5j5w.VoteReceipt => 'VoteReceipt',
       _ => null,
     };
   }
@@ -674,6 +806,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'RoomStatus';
       case _iylsx59v.ViewerRole():
         return 'ViewerRole';
+      case _izdgxazm.Vote():
+        return 'Vote';
+      case _i6vc5j5w.VoteReceipt():
+        return 'VoteReceipt';
     }
     className = _isp.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -739,6 +875,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ViewerRole') {
       return deserialize<_iylsx59v.ViewerRole>(data['data']);
     }
+    if (dataClassName == 'Vote') {
+      return deserialize<_izdgxazm.Vote>(data['data']);
+    }
+    if (dataClassName == 'VoteReceipt') {
+      return deserialize<_i6vc5j5w.VoteReceipt>(data['data']);
+    }
     if (dataClassName.startsWith('serverpod.')) {
       return _isp.Protocol().deserializeByClassName({
         ...data,
@@ -765,6 +907,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iqtacuzz.Participant.t;
       case _irw2u4xy.Room:
         return _irw2u4xy.Room.t;
+      case _izdgxazm.Vote:
+        return _izdgxazm.Vote.t;
     }
     return null;
   }

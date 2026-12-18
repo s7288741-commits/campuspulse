@@ -1,0 +1,8 @@
+### Confirmation of a saved vote. Contains only the total number of votes,
+### not per-option counts (those stay hidden until the host reveals).
+class: VoteReceipt
+fields:
+  pollId: int
+  optionId: int
+  totalVotes: int
+  votedAt: DateTime
