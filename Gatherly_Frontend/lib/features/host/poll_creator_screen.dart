@@ -1,0 +1,423 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/router/routes.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/responsive.dart';
+import '../../core/validation/validators.dart';
+import '../../core/widgets/widgets.dart';
+import '../../data/mock/mock_data.dart';
+import '../../data/models.dart';
+import '../../state/actions.dart';
+import '../../state/session_providers.dart';
+import 'host_room_scope.dart';
+
+const _minOptions = 2;
+const _maxOptions = 8;
+
+class PollCreatorScreen extends StatelessWidget {
+  const PollCreatorScreen({super.key, required this.roomId});
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context) => HostRoomScope(
+    roomId: roomId,
+    builder: (context, room) => room.status == RoomStatus.ended
+        ? PageFrame(
+            section: AppSection.host,
+            roomId: room.id,
+            child: FeedbackPanel(
+              FeedbackCase.roomEnded,
+              actions: [
+                PrimaryButton(
+                  label: 'Back to room',
+                  onPressed: () => context.go(AppRoutes.hostRoom(room.id)),
+                ),
+              ],
+            ),
+          )
+        : _Creator(room: room),
+  );
+}
+
+class _Creator extends ConsumerStatefulWidget {
+  const _Creator({required this.room});
+  final Room room;
+
+  @override
+  ConsumerState<_Creator> createState() => _CreatorState();
+}
+
+class _CreatorState extends ConsumerState<_Creator> {
+  final _question = TextEditingController();
+  final List<TextEditingController> _options = [
+    TextEditingController(),
+    TextEditingController(),
+  ];
+  final List<Key> _keys = [UniqueKey(), UniqueKey()];
+
+  String? _questionError;
+  Map<int, String> _optionErrors = {};
+  String? _countError;
+  bool _loading = false;
+  int? _duration;
+  String? _durationError;
+
+  bool get _dirty =>
+      _question.text.trim().isNotEmpty ||
+      _options.any((c) => c.text.trim().isNotEmpty);
+
+  @override
+  void initState() {
+    super.initState();
+    _question.addListener(_changed);
+    for (final c in _options) {
+      c.addListener(_changed);
+    }
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  void dispose() {
+    _question.dispose();
+    for (final c in _options) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _addOption([String text = '']) {
+    if (_options.length >= _maxOptions) return;
+    final c = TextEditingController(text: text)..addListener(_changed);
+    setState(() {
+      _options.add(c);
+      _keys.add(UniqueKey());
+      _countError = null;
+    });
+  }
+
+  void _removeOption(int i) {
+    if (_options.length <= _minOptions) return;
+    final c = _options.removeAt(i);
+    _keys.removeAt(i);
+    setState(() => _optionErrors = {});
+    c.dispose();
+  }
+
+  void _useExample() {
+    _question.text = MockData.templateQuestion;
+    while (_options.length < MockData.templateOptions.length) {
+      _addOption();
+    }
+    while (_options.length > MockData.templateOptions.length) {
+      _removeOption(_options.length - 1);
+    }
+    for (var i = 0; i < _options.length; i++) {
+      _options[i].text = MockData.templateOptions[i];
+    }
+    setState(() {
+      _questionError = null;
+      _optionErrors = {};
+      _countError = null;
+    });
+  }
+
+  Future<void> _cancel() async {
+    if (_dirty) {
+      final discard = await ConfirmDialogs.cancelPoll(context);
+      if (!discard || !mounted) return;
+    }
+    context.go(AppRoutes.hostRoom(widget.room.id));
+  }
+
+  Future<void> _launch() async {
+    if (_loading) return;
+    final texts = _options.map((c) => c.text).toList();
+    final qError = Validators.pollQuestion(_question.text);
+    final oErrors = Validators.pollOptionErrors(texts);
+    final cError = Validators.optionCount(texts.length);
+    if (_durationError != null) {
+      setState(() {});
+      return;
+    }
+    if (qError != null || oErrors.isNotEmpty || cError != null) {
+      setState(() {
+        _questionError = qError;
+        _optionErrors = oErrors;
+        _countError = cError;
+      });
+      return;
+    }
+    setState(() => _loading = true);
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (!mounted) return;
+    final poll = launchPoll(
+      ref,
+      roomId: widget.room.id,
+      question: _question.text,
+      options: texts.map((t) => t.trim()).toList(),
+      durationSeconds: _duration,
+    );
+    if (poll == null) {
+      setState(() => _loading = false);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('This room has ended, so a new poll can\u2019t start.'),
+        ),
+      );
+      return;
+    }
+    context.go(AppRoutes.hostPoll(widget.room.id, poll.id));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final room = widget.room;
+    final liveNow = ref
+        .watch(pollsProvider)
+        .any((p) => p.roomId == room.id && p.status == PollStatus.live);
+
+    final form = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FadeIn(
+          child: Text(
+            'NEW POLL',
+            style: AppText.label(color: AppColors.accent, spacing: 4),
+          ),
+        ),
+        const SizedBox(height: 16),
+        FadeIn(
+          delay: const Duration(milliseconds: 80),
+          child: Text('Ask the room', style: AppText.headline(context)),
+        ),
+        const SizedBox(height: 28),
+        FadeIn(
+          delay: const Duration(milliseconds: 160),
+          child: GlassCard(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GTextField(
+                  label: 'Question',
+                  hint: 'What would you like to ask?',
+                  controller: _question,
+                  maxLines: 2,
+                  maxLength: 200,
+                  autofocus: true,
+                  errorText: _questionError,
+                  onChanged: (_) {
+                    if (_questionError != null) {
+                      setState(() => _questionError = null);
+                    }
+                  },
+                ),
+                const SizedBox(height: 26),
+                Text(
+                  'ANSWER OPTIONS',
+                  style: AppText.label(
+                    size: 11.5,
+                    color: AppColors.textMuted,
+                    spacing: 2.8,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (var i = 0; i < _options.length; i++)
+                  Padding(
+                    key: _keys[i],
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                            child: Text(
+                              optionLetter(i),
+                              style: AppText.label(
+                                size: 13,
+                                color: AppColors.textMuted,
+                                spacing: 0,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: GTextField(
+                            controller: _options[i],
+                            hint: 'Option ${optionLetter(i)}',
+                            maxLength: 80,
+                            errorText: _optionErrors[i],
+                            textInputAction: i == _options.length - 1
+                                ? TextInputAction.done
+                                : TextInputAction.next,
+                            onChanged: (_) {
+                              if (_optionErrors.containsKey(i)) {
+                                setState(
+                                  () =>
+                                      _optionErrors = {..._optionErrors}
+                                        ..remove(i),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: IconButton(
+                            tooltip: _options.length <= _minOptions
+                                ? 'A poll needs at least $_minOptions options'
+                                : 'Remove option',
+                            onPressed: _options.length <= _minOptions
+                                ? null
+                                : () => _removeOption(i),
+                            icon: const Icon(Icons.close_rounded),
+                            color: AppColors.textMuted,
+                            disabledColor: AppColors.textMuted.withValues(
+                              alpha: 0.25,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_countError != null) ...[
+                  InlineBanner(message: _countError!, tone: FeedbackTone.error),
+                  const SizedBox(height: 12),
+                ],
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    SecondaryButton(
+                      label: 'Add option',
+                      icon: Icons.add_rounded,
+                      compact: true,
+                      onPressed: _options.length >= _maxOptions
+                          ? null
+                          : _addOption,
+                    ),
+                    GhostButton(
+                      label: 'Use an example',
+                      icon: Icons.auto_awesome_rounded,
+                      compact: true,
+                      onPressed: _useExample,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        FadeIn(
+          delay: const Duration(milliseconds: 200),
+          child: GlassCard(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SectionHeader('Voting timer'),
+                DurationPicker(
+                  onChanged: (seconds, error) => setState(() {
+                    _duration = seconds;
+                    _durationError = error;
+                  }),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (liveNow) ...[
+          const SizedBox(height: 16),
+          const InlineBanner(
+            message:
+                'A poll is live right now. Launching this one will end it.',
+          ),
+        ],
+        const SizedBox(height: 24),
+        FadeIn(
+          delay: const Duration(milliseconds: 240),
+          child: Wrap(
+            spacing: 14,
+            runSpacing: 12,
+            children: [
+              PrimaryButton(
+                label: 'Launch poll',
+                icon: Icons.bolt_rounded,
+                loading: _loading,
+                onPressed: _launch,
+              ),
+              GhostButton(
+                label: 'Cancel',
+                onPressed: _loading ? null : _cancel,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final preview = Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Text(
+          'WHAT PARTICIPANTS SEE',
+          style: AppText.label(
+            size: 11.5,
+            color: AppColors.textMuted,
+            spacing: 2.8,
+          ),
+        ),
+        const SizedBox(height: 18),
+        PollPreview(
+          roomName: room.name,
+          question: _question.text,
+          options: [for (final c in _options) c.text],
+          durationSeconds: _duration,
+        ),
+      ],
+    );
+
+    return PageFrame(
+      section: AppSection.host,
+      roomId: room.id,
+      showBack: true,
+      onBack: _cancel,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 36),
+        child: context.isDesktop
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 6, child: form),
+                  const SizedBox(width: 56),
+                  Expanded(
+                    flex: 4,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: preview,
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [form, const SizedBox(height: 48), preview],
+              ),
+      ),
+    );
+  }
+}

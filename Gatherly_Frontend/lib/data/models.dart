@@ -1,0 +1,252 @@
+/// Frontend domain models. Mirrors what the Serverpod backend will expose
+/// later; swap these for generated client types at integration time.
+library;
+
+enum UserRole { none, host, participant }
+
+enum RoomStatus { waiting, live, ended }
+
+enum PollStatus { draft, live, revealed, closed }
+
+class Room {
+  const Room({
+    required this.id,
+    required this.name,
+    required this.code,
+    required this.status,
+    required this.createdAt,
+    this.description = '',
+    this.participantCount = 0,
+  });
+
+  final String id;
+  final String name;
+  final String code;
+  final String description;
+  final RoomStatus status;
+  final DateTime createdAt;
+
+  /// Only used for ended rooms; live rooms count from the participants list.
+  final int participantCount;
+
+  Room copyWith({RoomStatus? status, int? participantCount}) => Room(
+    id: id,
+    name: name,
+    code: code,
+    description: description,
+    status: status ?? this.status,
+    createdAt: createdAt,
+    participantCount: participantCount ?? this.participantCount,
+  );
+}
+
+class Participant {
+  const Participant({
+    required this.id,
+    required this.roomId,
+    required this.nickname,
+    required this.joinedAt,
+    this.hasVoted = false,
+  });
+
+  final String id;
+  final String roomId;
+  final String nickname;
+  final DateTime joinedAt;
+  final bool hasVoted;
+
+  Participant copyWith({bool? hasVoted}) => Participant(
+    id: id,
+    roomId: roomId,
+    nickname: nickname,
+    joinedAt: joinedAt,
+    hasVoted: hasVoted ?? this.hasVoted,
+  );
+}
+
+class PollOption {
+  const PollOption({required this.id, required this.label, this.votes = 0});
+
+  final String id;
+  final String label;
+  final int votes;
+
+  PollOption copyWith({String? label, int? votes}) => PollOption(
+    id: id,
+    label: label ?? this.label,
+    votes: votes ?? this.votes,
+  );
+}
+
+class Poll {
+  const Poll({
+    required this.id,
+    required this.roomId,
+    required this.question,
+    required this.options,
+    required this.status,
+    required this.createdAt,
+    this.eligible = 0,
+    this.timer,
+  });
+
+  final String id;
+  final String roomId;
+  final String question;
+  final List<PollOption> options;
+  final PollStatus status;
+  final DateTime createdAt;
+
+  /// Participants in the room when the poll launched.
+  final int eligible;
+
+  /// Voting window, or null for an untimed poll. Authoritative on the server.
+  final PollTimer? timer;
+
+  int get totalVotes => options.fold(0, (sum, o) => sum + o.votes);
+
+  /// The option with the most votes, or null while nobody has voted.
+  PollOption? get leading {
+    if (totalVotes == 0) return null;
+    return options.reduce((a, b) => b.votes > a.votes ? b : a);
+  }
+
+  /// All options tied for the most votes (empty while nobody has voted).
+  List<PollOption> get leaders {
+    if (totalVotes == 0) return const [];
+    final top = options.map((o) => o.votes).reduce((a, b) => a > b ? a : b);
+    return [
+      for (final o in options)
+        if (o.votes == top) o,
+    ];
+  }
+
+  /// Share of the room that voted, 0..1.
+  double get participation {
+    final base = eligible > totalVotes ? eligible : totalVotes;
+    return base == 0 ? 0 : totalVotes / base;
+  }
+
+  /// Share of votes for [option], 0..1.
+  double share(PollOption option) =>
+      totalVotes == 0 ? 0 : option.votes / totalVotes;
+
+  Poll copyWith({
+    PollStatus? status,
+    List<PollOption>? options,
+    PollTimer? timer,
+    bool clearTimer = false,
+  }) => Poll(
+    id: id,
+    roomId: roomId,
+    question: question,
+    options: options ?? this.options,
+    status: status ?? this.status,
+    createdAt: createdAt,
+    eligible: eligible,
+    timer: clearTimer ? null : (timer ?? this.timer),
+  );
+}
+
+/// Voting window for a poll.
+///
+/// The timer is stored as an absolute end instant on the *server* clock
+/// ([endsAt]) rather than as a counter, so refreshes, reconnects and several
+/// devices all derive the same remaining time. While paused, the frozen
+/// remaining time is held in [pausedRemainingMs] and [endsAt] is ignored.
+/// The backend owns expiry and rejects late votes; the client only displays.
+class PollTimer {
+  const PollTimer({
+    required this.durationMs,
+    this.endsAt,
+    this.pausedRemainingMs,
+  });
+
+  /// Starts running now (server time) for [durationMs].
+  factory PollTimer.start(int durationMs, DateTime serverNow) => PollTimer(
+    durationMs: durationMs,
+    endsAt: serverNow.add(Duration(milliseconds: durationMs)),
+  );
+
+  final int durationMs;
+  final DateTime? endsAt;
+  final int? pausedRemainingMs;
+
+  bool get isPaused => pausedRemainingMs != null;
+
+  int remainingMs(DateTime serverNow) {
+    if (isPaused) return pausedRemainingMs!;
+    final end = endsAt;
+    if (end == null) return durationMs;
+    final left = end.difference(serverNow).inMilliseconds;
+    return left.clamp(0, durationMs);
+  }
+
+  bool isExpired(DateTime serverNow) =>
+      !isPaused && endsAt != null && remainingMs(serverNow) == 0;
+
+  PollTimer pause(DateTime serverNow) => isPaused || isExpired(serverNow)
+      ? this
+      : PollTimer(
+          durationMs: durationMs,
+          pausedRemainingMs: remainingMs(serverNow),
+        );
+
+  PollTimer resume(DateTime serverNow) => !isPaused
+      ? this
+      : PollTimer(
+          durationMs: durationMs,
+          endsAt: serverNow.add(Duration(milliseconds: pausedRemainingMs!)),
+        );
+}
+
+enum QuestionStatus { pending, approved, answered, rejected, hidden }
+
+/// A moderated audience question. Only approved or answered questions are
+/// visible to other participants; authors always see their own.
+class Question {
+  const Question({
+    required this.id,
+    required this.roomId,
+    required this.authorId,
+    required this.authorNickname,
+    required this.text,
+    required this.status,
+    required this.createdAt,
+    this.pinned = false,
+    this.upvoterIds = const {},
+  });
+
+  final String id;
+  final String roomId;
+  final String authorId;
+  final String authorNickname;
+  final String text;
+  final QuestionStatus status;
+  final DateTime createdAt;
+  final bool pinned;
+
+  /// Participant ids. A set, so one person can only ever count once.
+  final Set<String> upvoterIds;
+
+  int get upvotes => upvoterIds.length;
+
+  bool get isPublic =>
+      status == QuestionStatus.approved || status == QuestionStatus.answered;
+
+  Question copyWith({
+    QuestionStatus? status,
+    bool? pinned,
+    Set<String>? upvoterIds,
+  }) => Question(
+    id: id,
+    roomId: roomId,
+    authorId: authorId,
+    authorNickname: authorNickname,
+    text: text,
+    status: status ?? this.status,
+    createdAt: createdAt,
+    pinned: pinned ?? this.pinned,
+    upvoterIds: upvoterIds ?? this.upvoterIds,
+  );
+}
