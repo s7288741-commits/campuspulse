@@ -23,3 +23,6 @@ fields:
   ### The option the caller voted for in currentPoll; null if they have not
   ### voted, or if the caller is the host.
   viewerVoteOptionId: int?
+  ### Results of currentPoll. Participants: only once it is revealed.
+  ### Host: always (live counts while voting). Null when there is no poll.
+  currentPollResults: PollResults?

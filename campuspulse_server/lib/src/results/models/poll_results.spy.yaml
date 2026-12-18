@@ -1,0 +1,8 @@
+### Aggregated results of one poll, computed from the votes in PostgreSQL.
+class: PollResults
+fields:
+  pollId: int
+  ### Equals the sum of the option votes.
+  totalVotes: int
+  ### In display order.
+  options: List<OptionResult>

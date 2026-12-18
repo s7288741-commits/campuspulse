@@ -1,0 +1,16 @@
+### What happened in the room.
+enum: RoomEventType
+serialized: byName
+values:
+  ### First event of every stream: the full current state from PostgreSQL.
+  - snapshot
+  - participantJoined
+  ### Host only: a draft poll was created.
+  - pollCreated
+  - pollStarted
+  ### A vote was saved. Participants get the total; the host also gets
+  ### live per-option results.
+  - voteCountChanged
+  - resultsRevealed
+  ### Last event; the stream closes after it.
+  - roomEnded

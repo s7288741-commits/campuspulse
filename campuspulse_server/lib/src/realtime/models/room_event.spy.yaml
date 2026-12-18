@@ -1,0 +1,22 @@
+### One real-time update on `room.streamRoom`. Which optional fields are set
+### depends on [type]. Values are absolute (e.g. "total is 12", never "+1"),
+### so receiving an event twice or after a snapshot is harmless.
+class: RoomEvent
+fields:
+  type: RoomEventType
+  roomId: int
+  ### snapshot: full current state.
+  state: RoomState?
+  ### participantJoined: the new participant and the new head count.
+  participant: ParticipantInfo?
+  participantCount: int?
+  ### pollCreated (host only), pollStarted, resultsRevealed: the poll.
+  poll: PollInfo?
+  ### voteCountChanged: which poll and its total.
+  pollId: int?
+  totalVotes: int?
+  ### resultsRevealed: final results. voteCountChanged: live results, sent
+  ### to the host only.
+  results: PollResults?
+  ### roomEnded: the ended room.
+  room: RoomInfo?

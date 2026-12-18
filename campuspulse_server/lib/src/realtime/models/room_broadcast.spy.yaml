@@ -1,0 +1,8 @@
+### Internal message posted to a room's channel (never sent to clients as
+### is). Each stream subscriber forwards the version for its role, so host-only
+### data never reaches participants. A null version means "nothing to send".
+class: RoomBroadcast
+serverOnly: true
+fields:
+  publicEvent: RoomEvent?
+  hostEvent: RoomEvent?

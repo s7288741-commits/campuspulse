@@ -1,0 +1,10 @@
+### Votes for one option.
+class: OptionResult
+fields:
+  optionId: int
+  optionText: String
+  displayOrder: int
+  votes: int
+  ### Share of all votes in percent with one decimal (e.g. 33.4). The values
+  ### of a poll always add up to exactly 100.0 (or are all 0 with no votes).
+  percentage: double
