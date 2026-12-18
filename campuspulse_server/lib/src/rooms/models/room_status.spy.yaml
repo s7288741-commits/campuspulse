@@ -1,0 +1,7 @@
+### Lifecycle of a room: waiting -> live (first poll started) -> ended.
+enum: RoomStatus
+serialized: byName
+values:
+  - waiting
+  - live
+  - ended

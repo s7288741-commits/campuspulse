@@ -1,0 +1,9 @@
+### The single error type every CampusPulse endpoint throws on purpose.
+### It is serialized to the client, so the Flutter app can catch it as
+### `on CampusPulseException catch (e)` and switch on `e.code`.
+### Unexpected failures (e.g. database outages) are NOT converted to this
+### type: the client receives a generic server error without internals.
+exception: CampusPulseException
+fields:
+  code: CampusPulseErrorCode
+  message: String

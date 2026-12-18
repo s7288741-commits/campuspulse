@@ -13,8 +13,30 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
+import 'common/models/campuspulse_error_code.dart' as _isxfh98o;
+import 'common/models/campuspulse_exception.dart' as _ixk2ka0r;
 import 'greetings/greeting.dart' as _izw8z7ou;
+import 'rooms/models/join_result.dart' as _irq2lrgj;
+import 'rooms/models/participant.dart' as _iqtacuzz;
+import 'rooms/models/participant_info.dart' as _i5lw23rb;
+import 'rooms/models/room.dart' as _irw2u4xy;
+import 'rooms/models/room_created.dart' as _ii8cq0yt;
+import 'rooms/models/room_info.dart' as _izwsg8d2;
+import 'rooms/models/room_state.dart' as _iyfqziu9;
+import 'rooms/models/room_status.dart' as _ii5ebtlh;
+import 'rooms/models/viewer_role.dart' as _iylsx59v;
+export 'common/models/campuspulse_error_code.dart';
+export 'common/models/campuspulse_exception.dart';
 export 'greetings/greeting.dart';
+export 'rooms/models/join_result.dart';
+export 'rooms/models/participant.dart';
+export 'rooms/models/participant_info.dart';
+export 'rooms/models/room.dart';
+export 'rooms/models/room_created.dart';
+export 'rooms/models/room_info.dart';
+export 'rooms/models/room_state.dart';
+export 'rooms/models/room_status.dart';
+export 'rooms/models/viewer_role.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
     implements _is.DatabaseProtocolDeserializationProvider {
@@ -29,11 +51,47 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.ProtocolDeserialization.cached(
         this,
         types: const [
+          _is.getType<_isxfh98o.CampusPulseErrorCode>,
+          _is.getType<_ixk2ka0r.CampusPulseException>,
           _is.getType<_izw8z7ou.Greeting>,
+          _is.getType<_irq2lrgj.JoinResult>,
+          _is.getType<_iqtacuzz.Participant>,
+          _is.getType<_i5lw23rb.ParticipantInfo>,
+          _is.getType<_irw2u4xy.Room>,
+          _is.getType<_ii8cq0yt.RoomCreated>,
+          _is.getType<_izwsg8d2.RoomInfo>,
+          _is.getType<_iyfqziu9.RoomState>,
+          _is.getType<_ii5ebtlh.RoomStatus>,
+          _is.getType<_iylsx59v.ViewerRole>,
+          _is.getType<_isxfh98o.CampusPulseErrorCode?>,
+          _is.getType<_ixk2ka0r.CampusPulseException?>,
           _is.getType<_izw8z7ou.Greeting?>,
+          _is.getType<_irq2lrgj.JoinResult?>,
+          _is.getType<_iqtacuzz.Participant?>,
+          _is.getType<_i5lw23rb.ParticipantInfo?>,
+          _is.getType<_irw2u4xy.Room?>,
+          _is.getType<_ii8cq0yt.RoomCreated?>,
+          _is.getType<_izwsg8d2.RoomInfo?>,
+          _is.getType<_iyfqziu9.RoomState?>,
+          _is.getType<_ii5ebtlh.RoomStatus?>,
+          _is.getType<_iylsx59v.ViewerRole?>,
+          _is.getType<List<_i5lw23rb.ParticipantInfo>>,
         ],
         modules: const [_isp.Protocol.new],
-        classNames: const ['Greeting'],
+        classNames: const [
+          'CampusPulseErrorCode',
+          'CampusPulseException',
+          'Greeting',
+          'JoinResult',
+          'Participant',
+          'ParticipantInfo',
+          'Room',
+          'RoomCreated',
+          'RoomInfo',
+          'RoomState',
+          'RoomStatus',
+          'ViewerRole',
+        ],
       );
 
   static List<_isp.TableDefinition> get targetTableDefinitions => [
@@ -41,7 +99,160 @@ class Protocol extends _is.DatabaseSerializationManager
     ..._isp.Protocol.targetTableDefinitions,
   ];
 
-  static List<_isp.TableDefinition> get _ownTableDefinitions => [];
+  static List<_isp.TableDefinition> get _ownTableDefinitions => [
+    _isp.TableDefinition(
+      name: 'participant',
+      dartName: 'Participant',
+      schema: 'public',
+      module: 'campuspulse',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'roomId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'nickname',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'tokenHash',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'joinedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'participant_fk_0',
+          columns: ['roomId'],
+          referenceTable: 'room',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'participant_token_hash_unique_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'tokenHash',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'participant_room_nickname_unique_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'roomId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'nickname',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'room',
+      dartName: 'Room',
+      schema: 'public',
+      module: 'campuspulse',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'roomCode',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'roomName',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'hostTokenHash',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'status',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:RoomStatus',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'room_code_unique_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'roomCode',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+  ];
 
   static String? getClassNameFromObjectJson(dynamic data) =>
       _is.ProtocolDeserialization.readClassName(data);
@@ -67,11 +278,90 @@ class Protocol extends _is.DatabaseSerializationManager
       }
     }
 
+    if (t == _isxfh98o.CampusPulseErrorCode) {
+      return _isxfh98o.CampusPulseErrorCode.fromJson(data) as T;
+    }
+    if (t == _ixk2ka0r.CampusPulseException) {
+      return _ixk2ka0r.CampusPulseException.fromJson(data) as T;
+    }
     if (t == _izw8z7ou.Greeting) {
       return _izw8z7ou.Greeting.fromJson(data) as T;
     }
+    if (t == _irq2lrgj.JoinResult) {
+      return _irq2lrgj.JoinResult.fromJson(data) as T;
+    }
+    if (t == _iqtacuzz.Participant) {
+      return _iqtacuzz.Participant.fromJson(data) as T;
+    }
+    if (t == _i5lw23rb.ParticipantInfo) {
+      return _i5lw23rb.ParticipantInfo.fromJson(data) as T;
+    }
+    if (t == _irw2u4xy.Room) {
+      return _irw2u4xy.Room.fromJson(data) as T;
+    }
+    if (t == _ii8cq0yt.RoomCreated) {
+      return _ii8cq0yt.RoomCreated.fromJson(data) as T;
+    }
+    if (t == _izwsg8d2.RoomInfo) {
+      return _izwsg8d2.RoomInfo.fromJson(data) as T;
+    }
+    if (t == _iyfqziu9.RoomState) {
+      return _iyfqziu9.RoomState.fromJson(data) as T;
+    }
+    if (t == _ii5ebtlh.RoomStatus) {
+      return _ii5ebtlh.RoomStatus.fromJson(data) as T;
+    }
+    if (t == _iylsx59v.ViewerRole) {
+      return _iylsx59v.ViewerRole.fromJson(data) as T;
+    }
+    if (t == _is.getType<_isxfh98o.CampusPulseErrorCode?>()) {
+      return (data != null
+              ? _isxfh98o.CampusPulseErrorCode.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ixk2ka0r.CampusPulseException?>()) {
+      return (data != null
+              ? _ixk2ka0r.CampusPulseException.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _is.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_irq2lrgj.JoinResult?>()) {
+      return (data != null ? _irq2lrgj.JoinResult.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iqtacuzz.Participant?>()) {
+      return (data != null ? _iqtacuzz.Participant.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i5lw23rb.ParticipantInfo?>()) {
+      return (data != null ? _i5lw23rb.ParticipantInfo.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_irw2u4xy.Room?>()) {
+      return (data != null ? _irw2u4xy.Room.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ii8cq0yt.RoomCreated?>()) {
+      return (data != null ? _ii8cq0yt.RoomCreated.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_izwsg8d2.RoomInfo?>()) {
+      return (data != null ? _izwsg8d2.RoomInfo.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iyfqziu9.RoomState?>()) {
+      return (data != null ? _iyfqziu9.RoomState.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ii5ebtlh.RoomStatus?>()) {
+      return (data != null ? _ii5ebtlh.RoomStatus.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iylsx59v.ViewerRole?>()) {
+      return (data != null ? _iylsx59v.ViewerRole.fromJson(data) : null) as T;
+    }
+    if (t == List<_i5lw23rb.ParticipantInfo>) {
+      return (data as List)
+              .map((e) => deserialize<_i5lw23rb.ParticipantInfo>(e))
+              .toList()
+          as T;
     }
     final modules = deserializationMetadata.modulesForDeserialization(
       t,
@@ -88,7 +378,18 @@ class Protocol extends _is.DatabaseSerializationManager
 
   static String? getClassNameForType(Type type) {
     return switch (type) {
+      _isxfh98o.CampusPulseErrorCode => 'CampusPulseErrorCode',
+      _ixk2ka0r.CampusPulseException => 'CampusPulseException',
       _izw8z7ou.Greeting => 'Greeting',
+      _irq2lrgj.JoinResult => 'JoinResult',
+      _iqtacuzz.Participant => 'Participant',
+      _i5lw23rb.ParticipantInfo => 'ParticipantInfo',
+      _irw2u4xy.Room => 'Room',
+      _ii8cq0yt.RoomCreated => 'RoomCreated',
+      _izwsg8d2.RoomInfo => 'RoomInfo',
+      _iyfqziu9.RoomState => 'RoomState',
+      _ii5ebtlh.RoomStatus => 'RoomStatus',
+      _iylsx59v.ViewerRole => 'ViewerRole',
       _ => null,
     };
   }
@@ -103,8 +404,30 @@ class Protocol extends _is.DatabaseSerializationManager
     }
 
     switch (data) {
+      case _isxfh98o.CampusPulseErrorCode():
+        return 'CampusPulseErrorCode';
+      case _ixk2ka0r.CampusPulseException():
+        return 'CampusPulseException';
       case _izw8z7ou.Greeting():
         return 'Greeting';
+      case _irq2lrgj.JoinResult():
+        return 'JoinResult';
+      case _iqtacuzz.Participant():
+        return 'Participant';
+      case _i5lw23rb.ParticipantInfo():
+        return 'ParticipantInfo';
+      case _irw2u4xy.Room():
+        return 'Room';
+      case _ii8cq0yt.RoomCreated():
+        return 'RoomCreated';
+      case _izwsg8d2.RoomInfo():
+        return 'RoomInfo';
+      case _iyfqziu9.RoomState():
+        return 'RoomState';
+      case _ii5ebtlh.RoomStatus():
+        return 'RoomStatus';
+      case _iylsx59v.ViewerRole():
+        return 'ViewerRole';
     }
     className = _isp.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -119,8 +442,41 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName is! String) {
       return super.deserializeByClassName(data);
     }
+    if (dataClassName == 'CampusPulseErrorCode') {
+      return deserialize<_isxfh98o.CampusPulseErrorCode>(data['data']);
+    }
+    if (dataClassName == 'CampusPulseException') {
+      return deserialize<_ixk2ka0r.CampusPulseException>(data['data']);
+    }
     if (dataClassName == 'Greeting') {
       return deserialize<_izw8z7ou.Greeting>(data['data']);
+    }
+    if (dataClassName == 'JoinResult') {
+      return deserialize<_irq2lrgj.JoinResult>(data['data']);
+    }
+    if (dataClassName == 'Participant') {
+      return deserialize<_iqtacuzz.Participant>(data['data']);
+    }
+    if (dataClassName == 'ParticipantInfo') {
+      return deserialize<_i5lw23rb.ParticipantInfo>(data['data']);
+    }
+    if (dataClassName == 'Room') {
+      return deserialize<_irw2u4xy.Room>(data['data']);
+    }
+    if (dataClassName == 'RoomCreated') {
+      return deserialize<_ii8cq0yt.RoomCreated>(data['data']);
+    }
+    if (dataClassName == 'RoomInfo') {
+      return deserialize<_izwsg8d2.RoomInfo>(data['data']);
+    }
+    if (dataClassName == 'RoomState') {
+      return deserialize<_iyfqziu9.RoomState>(data['data']);
+    }
+    if (dataClassName == 'RoomStatus') {
+      return deserialize<_ii5ebtlh.RoomStatus>(data['data']);
+    }
+    if (dataClassName == 'ViewerRole') {
+      return deserialize<_iylsx59v.ViewerRole>(data['data']);
     }
     if (dataClassName.startsWith('serverpod.')) {
       return _isp.Protocol().deserializeByClassName({
@@ -138,6 +494,12 @@ class Protocol extends _is.DatabaseSerializationManager
       if (table != null) {
         return table;
       }
+    }
+    switch (t) {
+      case _iqtacuzz.Participant:
+        return _iqtacuzz.Participant.t;
+      case _irw2u4xy.Room:
+        return _irw2u4xy.Room.t;
     }
     return null;
   }

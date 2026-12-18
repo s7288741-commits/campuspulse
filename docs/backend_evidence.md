@@ -53,3 +53,78 @@ Neither is committed. Normal laptops and Serverpod Cloud need neither.
 - Why Serverpod: one Dart codebase; models in YAML generate the DB schema, server classes **and** a typed Flutter client, so the contract can't drift.
 - Generated vs hand-written code, and why generated code is never edited.
 - Secrets never enter Git; Cloud secrets are set with `scloud`.
+
+---
+
+## Phase 1 — Room & Participant foundation ✅
+
+**Date:** 2026-12-18 · **Decisions confirmed by owner:** participants see only the vote total before reveal;
+reveal closes voting; tokens are passed as endpoint parameters.
+
+### Source files
+| File | Role |
+|---|---|
+| `lib/src/rooms/models/room.spy.yaml`, `participant.spy.yaml` | DB tables (`serverOnly`, never sent to clients) |
+| `lib/src/rooms/models/room_info / participant_info / room_state / room_created / join_result .spy.yaml` | Public response models |
+| `lib/src/common/models/campuspulse_exception.spy.yaml`, `campuspulse_error_code.spy.yaml` | Typed error contract |
+| `lib/src/common/tokens.dart` | 256-bit tokens, SHA-256 hashing, constant-time compare |
+| `lib/src/common/room_access.dart` | Authorization: member / host / participant **of this room** |
+| `lib/src/common/validation.dart` | Server-side input validation |
+| `lib/src/rooms/room_codes.dart` | Room-code generation (32-char alphabet, 6 chars) |
+| `lib/src/rooms/room_service.dart` | Business logic |
+| `lib/src/rooms/room_endpoint.dart` | `createRoom`, `joinRoom`, `getRoomState` |
+
+### Database (migration `20261218142558677`, SQL reviewed before applying)
+| Table | Constraint | Purpose |
+|---|---|---|
+| room | `room_code_unique_idx` UNIQUE(roomCode) | No two rooms share a code, even under races |
+| participant | `participant_room_nickname_unique_idx` UNIQUE(roomId, nickname) | No duplicate nickname in a room |
+| participant | `participant_token_hash_unique_idx` UNIQUE(tokenHash) | Fast, unambiguous token lookup |
+| participant | `participant_fk_0` roomId → room.id ON DELETE CASCADE | Every participant belongs to a real room |
+
+### Authorization rules
+| Endpoint | Who may call | How it is enforced |
+|---|---|---|
+| createRoom | anyone | n/a; returns a new host token |
+| joinRoom | anyone with the code | room must exist and not be `ended` |
+| getRoomState | host or participant **of this room** | token hashed; must equal the room's host hash or match a participant row *with this roomId* |
+
+### Tests executed (all run, output observed)
+| Suite | Result |
+|---|---|
+| Unit: tokens, room codes, validation (14 tests) | ✅ pass |
+| Integration: room endpoint against real PostgreSQL (21 tests) | ✅ pass |
+| **Total `dart test`** | ✅ **36/36 passed** |
+
+**Mutation checks (to prove the tests actually guard the rules):**
+| Deliberate bug | Caught? |
+|---|---|
+| Removed "token must belong to this room" filter | ✅ cross-room test failed |
+| Stored raw token instead of hash | ✅ 2 tests failed |
+| Code restored | ✅ 36/36 pass again |
+
+### Live server check (real HTTP calls, `dart bin/main.dart --apply-migrations`)
+| Call | Observed |
+|---|---|
+| createRoom "CS Club Live" | room `LQ478N`, status `waiting`, 43-char host token |
+| joinRoom (code typed lower-case) "Ada" | joined; state lists Ada |
+| joinRoom "Ada" again | HTTP 400 `nicknameTaken` |
+| joinRoom `ZZZZZZ` | HTTP 400 `roomNotFound` |
+| getRoomState with host token | role `host`, participants `[Ada]` |
+| getRoomState with forged token | HTTP 400 `unauthorized` |
+| DB contents | only 64-char hex hashes stored; all 3 unique indexes + cascade FK present |
+| Raw tokens in server log | **0 occurrences** |
+
+### Known limitations (deliberate, documented)
+- Nicknames are unique case-sensitively ("Ada" and "ada" can both join).
+- If a room ends in the same millisecond someone joins, that person is registered but cannot vote
+  (voting checks room status). Harmless; no locking added for it.
+- The template `greeting` endpoint is still present because the Flutter template screen uses it.
+  Remove it once Person 1 replaces that screen.
+
+### What to explain to judges
+- **Identity = token, never an id.** IDs in requests are only *what* you act on, never *who you are*.
+- **Why hash tokens:** a database leak gives an attacker nothing usable; the server re-hashes whatever it receives.
+- **Why `serverOnly` tables:** the generated Flutter client does not even contain the `Room`/`Participant`
+  row classes, so a hash cannot be serialized to a phone by mistake.
+- **Uniqueness is enforced by PostgreSQL**, and the app turns the constraint violation into a friendly error.

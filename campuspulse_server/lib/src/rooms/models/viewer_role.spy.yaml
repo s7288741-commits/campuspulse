@@ -1,0 +1,6 @@
+### Who is looking at a RoomState, as proven by the token they sent.
+enum: ViewerRole
+serialized: byName
+values:
+  - host
+  - participant

@@ -1,0 +1,6 @@
+### Result of createRoom. [hostToken] is shown exactly once: the host app
+### must store it locally (it is the only proof of being the host).
+class: RoomCreated
+fields:
+  hostToken: String
+  state: RoomState

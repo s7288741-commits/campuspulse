@@ -1,0 +1,18 @@
+### A live room. Database row; never sent to clients (serverOnly), because it
+### holds the host credential hash. Clients receive [RoomInfo] instead.
+class: Room
+serverOnly: true
+table: room
+fields:
+  ### Short, human-friendly join code, e.g. "K7QM2X". Unique.
+  roomCode: String
+  roomName: String
+  ### SHA-256 (hex) of the host token. The token itself is never stored.
+  hostTokenHash: String
+  status: RoomStatus
+  createdAt: DateTime
+  endedAt: DateTime?
+indexes:
+  room_code_unique_idx:
+    fields: roomCode
+    unique: true

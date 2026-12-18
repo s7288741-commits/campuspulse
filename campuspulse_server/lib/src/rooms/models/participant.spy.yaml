@@ -1,0 +1,19 @@
+### A person who joined a room with a nickname. Database row; never sent to
+### clients (serverOnly). Clients receive [ParticipantInfo] instead.
+class: Participant
+serverOnly: true
+table: participant
+fields:
+  ### Owning room. Deleting a room deletes its participants.
+  roomId: int, relation(parent=room, onDelete=Cascade)
+  nickname: String
+  ### SHA-256 (hex) of the participant token. The token itself is never stored.
+  tokenHash: String
+  joinedAt: DateTime
+indexes:
+  participant_token_hash_unique_idx:
+    fields: tokenHash
+    unique: true
+  participant_room_nickname_unique_idx:
+    fields: roomId, nickname
+    unique: true

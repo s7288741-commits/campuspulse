@@ -1,0 +1,9 @@
+### Public view of a room. Safe to send to any member of the room.
+class: RoomInfo
+fields:
+  roomId: int
+  roomCode: String
+  roomName: String
+  status: RoomStatus
+  createdAt: DateTime
+  endedAt: DateTime?

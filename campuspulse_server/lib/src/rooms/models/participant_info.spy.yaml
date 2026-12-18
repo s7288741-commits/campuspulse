@@ -1,0 +1,6 @@
+### Public view of a participant. Contains no credential.
+class: ParticipantInfo
+fields:
+  participantId: int
+  nickname: String
+  joinedAt: DateTime

@@ -1,0 +1,13 @@
+### Everything a client needs to (re)draw the room screen, read from
+### PostgreSQL. Returned by joinRoom / getRoomState; clients call
+### getRoomState on start-up, reconnect, or whenever they may have missed
+### stream events.
+class: RoomState
+fields:
+  room: RoomInfo
+  ### Role of the caller, derived from their token (never from the client).
+  viewerRole: ViewerRole
+  ### The caller's own participant id; null when the caller is the host.
+  viewerParticipantId: int?
+  ### Participants ordered by join time.
+  participants: List<ParticipantInfo>

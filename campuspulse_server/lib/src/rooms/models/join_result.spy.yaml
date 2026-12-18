@@ -1,0 +1,7 @@
+### Result of joinRoom. [participantToken] is shown exactly once: the app
+### must store it locally to vote and to reconnect.
+class: JoinResult
+fields:
+  participantToken: String
+  participantId: int
+  state: RoomState
