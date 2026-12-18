@@ -31,8 +31,12 @@ jobs:
 
       # The embedded test database is created fresh on every run, so a random
       # throwaway password is generated here instead of committing one.
+      # add-mask hides it in the job log (GitHub does not mask $GITHUB_ENV).
       - name: Generate throwaway test database password
-        run: echo "SERVERPOD_PASSWORD_database=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+        run: |
+          pw="$(openssl rand -hex 24)"
+          echo "::add-mask::$pw"
+          echo "SERVERPOD_PASSWORD_database=$pw" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: flutter pub get
