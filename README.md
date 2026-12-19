@@ -8,7 +8,7 @@ phones with a room code or QR code, the host runs polls, and results update live
 
 ## Frontend
 
-The Flutter app (host and participant screens, charts, QR, exports) lives in [`Gatherly_Frontend`](Gatherly_Frontend). Its README explains what it does, how to run it and how the code is laid out.
+The Flutter app (host and participant screens, charts, QR, exports) lives in [`CampusPulse_Frontend`](CampusPulse_Frontend). Its README explains what it does, how to run it and how the code is laid out.
 
 ## Stack
 | Layer | Technology |
