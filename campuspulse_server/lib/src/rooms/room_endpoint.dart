@@ -39,4 +39,34 @@ class RoomEndpoint extends Endpoint {
     String roomCode,
     String token,
   ) => RoomService.getState(session, roomCode, token);
+
+  /// Host ends the room. Any active poll is closed and revealed; no further
+  /// joins, polls or votes are accepted. Calling it again is harmless.
+  ///
+  /// Returns the final room state (host view).
+  ///
+  /// Errors: `roomNotFound`, `unauthorized`, `forbidden`.
+  Future<RoomState> endRoom(
+    Session session,
+    String roomCode,
+    String hostToken,
+  ) => RoomService.end(session, roomCode, hostToken);
+
+  /// Live updates for a room, for the host or a participant.
+  ///
+  /// The first event is always a `snapshot` with the full state; after that,
+  /// events arrive as things change. Participants never receive draft polls
+  /// or per-option counts before reveal. The stream closes after
+  /// `roomEnded`. On reconnect, just call this again: the new snapshot
+  /// replaces whatever was missed.
+  ///
+  /// Errors (before any event): `invalidInput`, `roomNotFound`,
+  /// `unauthorized`.
+  Stream<RoomEvent> streamRoom(
+    Session session,
+    String roomCode,
+    String token,
+  ) async* {
+    yield* RoomService.stream(session, roomCode, token);
+  }
 }

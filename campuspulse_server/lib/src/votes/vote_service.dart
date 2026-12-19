@@ -3,6 +3,9 @@ import 'package:serverpod/serverpod.dart';
 import '../common/errors.dart';
 import '../common/room_access.dart';
 import '../generated/protocol.dart';
+import '../polls/poll_views.dart';
+import '../realtime/room_events.dart';
+import '../results/results_service.dart';
 
 /// Vote business logic.
 abstract final class VoteService {
@@ -25,8 +28,9 @@ abstract final class VoteService {
     );
     final participant = access.participant!;
 
+    final VoteReceipt receipt;
     try {
-      return await session.db.transaction((tx) async {
+      receipt = await session.db.transaction((tx) async {
         // 2. FOR SHARE on the room row: many votes can run at once, but a
         //    reveal or end-room (which lock FOR UPDATE) waits for them, so a
         //    vote is either fully counted before the reveal or rejected after.
@@ -119,6 +123,32 @@ abstract final class VoteService {
       if (e.constraintName == _uniqueVoteIndex) throw _alreadyVoted();
       rethrow;
     }
+
+    // Only reached after a successful commit: a rejected vote announces
+    // nothing. Participants get the total only; the host also gets live
+    // per-option results. Counts are read fresh after commit, so the last
+    // event of a burst always carries the final numbers.
+    final roomId = access.room.id!;
+    await RoomEvents.announce(session, roomId, () async {
+      final poll = await PollViews.byId(session, pollId);
+      final results = await ResultsService.forPoll(session, poll!);
+      return RoomBroadcast(
+        publicEvent: RoomEvent(
+          type: RoomEventType.voteCountChanged,
+          roomId: roomId,
+          pollId: pollId,
+          totalVotes: results.totalVotes,
+        ),
+        hostEvent: RoomEvent(
+          type: RoomEventType.voteCountChanged,
+          roomId: roomId,
+          pollId: pollId,
+          totalVotes: results.totalVotes,
+          results: results,
+        ),
+      );
+    });
+    return receipt;
   }
 
   static CampusPulseException _alreadyVoted() => cpError(

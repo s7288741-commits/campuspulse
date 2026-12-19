@@ -6,6 +6,8 @@ import '../common/tokens.dart';
 import '../common/validation.dart';
 import '../generated/protocol.dart';
 import '../polls/poll_views.dart';
+import '../realtime/room_events.dart';
+import '../results/results_service.dart';
 import '../votes/vote_service.dart';
 import 'room_codes.dart';
 
@@ -90,6 +92,25 @@ abstract final class RoomService {
       rethrow;
     }
 
+    await RoomEvents.announce(session, room.id!, () async {
+      final count = await Participant.db.count(
+        session,
+        where: (t) => t.roomId.equals(room.id!),
+      );
+      return RoomEvents.toEveryone(
+        RoomEvent(
+          type: RoomEventType.participantJoined,
+          roomId: room.id!,
+          participant: ParticipantInfo(
+            participantId: participant.id!,
+            nickname: participant.nickname,
+            joinedAt: participant.joinedAt,
+          ),
+          participantCount: count,
+        ),
+      );
+    });
+
     return JoinResult(
       participantToken: token,
       participantId: participant.id!,
@@ -137,6 +158,14 @@ abstract final class RoomService {
             currentPoll.pollId,
             viewerParticipantId,
           );
+    // Results visibility: the host always sees live counts; participants
+    // only once the poll is revealed (before that, only the total).
+    final PollResults? results =
+        currentPoll != null &&
+            (viewerRole == ViewerRole.host ||
+                currentPoll.status == PollStatus.revealed)
+        ? await ResultsService.forPoll(session, currentPoll)
+        : null;
     return RoomState(
       room: toInfo(room),
       viewerRole: viewerRole,
@@ -144,6 +173,7 @@ abstract final class RoomService {
       currentPoll: currentPoll,
       currentPollTotalVotes: progress?.$1,
       viewerVoteOptionId: progress?.$2,
+      currentPollResults: results,
       // Drafts are host-only: participants must not see upcoming questions.
       polls: viewerRole == ViewerRole.host ? polls : null,
       participants: [
@@ -155,6 +185,113 @@ abstract final class RoomService {
           ),
       ],
     );
+  }
+
+  /// Host ends the room. Idempotent: ending an ended room just returns it.
+  ///
+  /// An active poll is closed and revealed, so its final results stay
+  /// visible to everyone who reads the ended room.
+  static Future<RoomState> end(
+    Session session,
+    String roomCode,
+    String hostToken,
+  ) async {
+    final room = await Access.host(session, roomCode, hostToken);
+
+    final (Room ended, bool changed) = await session.db.transaction((tx) async {
+      // FOR UPDATE waits for votes in progress (they hold FOR SHARE), so
+      // every vote is either saved before the room ends or rejected after.
+      final current = await Room.db.findById(
+        session,
+        room.id!,
+        transaction: tx,
+        lockMode: LockMode.forUpdate,
+      );
+      if (current == null) {
+        throw cpError(CampusPulseErrorCode.roomNotFound, 'Room not found.');
+      }
+      if (current.status == RoomStatus.ended) return (current, false);
+
+      final now = DateTime.now().toUtc();
+      final active = await Poll.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.roomId.equals(current.id!) & t.status.equals(PollStatus.active),
+        transaction: tx,
+      );
+      if (active != null) {
+        await Poll.db.updateRow(
+          session,
+          active.copyWith(status: PollStatus.revealed, revealedAt: now),
+          transaction: tx,
+        );
+      }
+      final updated = await Room.db.updateRow(
+        session,
+        current.copyWith(status: RoomStatus.ended, endedAt: now),
+        transaction: tx,
+      );
+      return (updated, true);
+    });
+
+    if (changed) {
+      await RoomEvents.announce(
+        session,
+        ended.id!,
+        () async => RoomEvents.toEveryone(
+          RoomEvent(
+            type: RoomEventType.roomEnded,
+            roomId: ended.id!,
+            room: toInfo(ended),
+          ),
+        ),
+      );
+    }
+    return buildState(session, ended, ViewerRole.host, null);
+  }
+
+  /// Real-time updates for one room, for its host or a participant.
+  ///
+  /// 1. Authenticate first: a bad token or another room's token fails
+  ///    before any data is sent.
+  /// 2. Subscribe to the room's channel BEFORE reading the snapshot, so a
+  ///    change made while the snapshot is being read is not lost: it is
+  ///    buffered and delivered right after the snapshot.
+  /// 3. Send a `snapshot` (full state from PostgreSQL), then live events,
+  ///    each filtered for the subscriber's role.
+  /// 4. Close after `roomEnded`.
+  static Stream<RoomEvent> stream(
+    Session session,
+    String roomCode,
+    String token,
+  ) async* {
+    final access = await Access.member(session, roomCode, token);
+    final roomId = access.room.id!;
+
+    final updates = session.messages.createStream<RoomBroadcast>(
+      RoomEvents.channel(roomId),
+    );
+
+    final fresh = await Room.db.findById(session, roomId);
+    final state = await buildState(
+      session,
+      fresh!,
+      access.role,
+      access.participant?.id,
+    );
+    yield RoomEvent(
+      type: RoomEventType.snapshot,
+      roomId: roomId,
+      state: state,
+    );
+    if (state.room.status == RoomStatus.ended) return;
+
+    await for (final broadcast in updates) {
+      final event = RoomEvents.forRole(broadcast, access.role);
+      if (event == null) continue; // e.g. a host-only event
+      yield event;
+      if (event.type == RoomEventType.roomEnded) return;
+    }
   }
 
   static RoomInfo toInfo(Room room) => RoomInfo(

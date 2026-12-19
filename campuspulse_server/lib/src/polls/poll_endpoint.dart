@@ -55,4 +55,20 @@ class PollEndpoint extends Endpoint {
     pollId,
     optionId,
   );
+
+  /// Host reveals the results of the active poll. Voting closes at once:
+  /// votes still in progress are counted, later ones get `pollNotActive`.
+  ///
+  /// Returns final per-option counts and percentages (one decimal place,
+  /// always summing to exactly 100.0 when there is at least one vote).
+  ///
+  /// Errors: `roomNotFound`, `roomEnded`, `pollNotFound` (not in this room),
+  /// `invalidPollTransition` (poll is not active), `unauthorized`,
+  /// `forbidden`.
+  Future<PollResults> revealResults(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) => PollService.reveal(session, roomCode, hostToken, pollId);
 }

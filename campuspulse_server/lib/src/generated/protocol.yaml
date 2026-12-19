@@ -4,7 +4,10 @@ poll:
   - createPoll:
   - startPoll:
   - submitVote:
+  - revealResults:
 room:
   - createRoom:
   - joinRoom:
   - getRoomState:
+  - endRoom:
+  - streamRoom:

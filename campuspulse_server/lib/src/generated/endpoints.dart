@@ -177,6 +177,37 @@ class Endpoints extends _is.EndpointDispatch {
                     params['optionId'],
                   ),
         ),
+        'revealResults': _is.MethodConnector(
+          name: 'revealResults',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).revealResults(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['pollId'],
+                  ),
+        ),
       },
     );
     connectors['room'] = _is.EndpointConnector(
@@ -250,6 +281,57 @@ class Endpoints extends _is.EndpointDispatch {
                     params['roomCode'],
                     params['token'],
                   ),
+        ),
+        'endRoom': _is.MethodConnector(
+          name: 'endRoom',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['room'] as _idkvzxf4.RoomEndpoint).endRoom(
+                session,
+                params['roomCode'],
+                params['hostToken'],
+              ),
+        ),
+        'streamRoom': _is.MethodStreamConnector(
+          name: 'streamRoom',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['room'] as _idkvzxf4.RoomEndpoint).streamRoom(
+                session,
+                params['roomCode'],
+                params['token'],
+              ),
         ),
       },
     );
