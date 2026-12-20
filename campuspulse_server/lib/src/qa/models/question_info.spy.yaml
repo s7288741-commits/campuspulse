@@ -1,0 +1,15 @@
+### Public view of a question. Never says who upvoted.
+class: QuestionInfo
+fields:
+  questionId: int
+  ### Compare with RoomState.viewerParticipantId to mark "my question".
+  authorParticipantId: int
+  authorNickname: String
+  text: String
+  status: QuestionStatus
+  pinned: bool
+  upvotes: int
+  createdAt: DateTime
+  ### Whether the caller upvoted it. Set in listQuestions and RoomState;
+  ### null in stream events (they go to many people at once).
+  viewerUpvoted: bool?

@@ -10,6 +10,11 @@ poll:
   - startTimer:
   - submitVote:
   - revealResults:
+qa:
+  - submitQuestion:
+  - listQuestions:
+  - upvoteQuestion:
+  - moderateQuestion:
 room:
   - createRoom:
   - joinRoom:

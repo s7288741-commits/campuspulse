@@ -1,0 +1,16 @@
+### Host moderation actions.
+###   approve: pending, rejected or hidden -> approved
+###   reject:  pending -> rejected
+###   answer:  approved -> answered
+###   hideQuestion: approved or answered -> hidden (also unpins)
+###   (named so because `hide` is a reserved word in Dart)
+###   pin / unpin: public questions only; at most 3 pinned per room
+enum: QuestionAction
+serialized: byName
+values:
+  - approve
+  - reject
+  - answer
+  - hideQuestion
+  - pin
+  - unpin

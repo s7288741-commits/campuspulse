@@ -13,6 +13,7 @@
 import 'package:campuspulse_client/src/protocol/protocol.dart' as _ios9a6x4;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../../polls/models/poll_info.dart' as _i396hcqo;
+import '../../qa/models/question_info.dart' as _iib9vace;
 import '../../results/models/poll_results.dart' as _iac4hfcn;
 import '../../rooms/models/participant_info.dart' as _iq4vo69h;
 import '../../rooms/models/room_info.dart' as _i3q8bv8x;
@@ -34,6 +35,7 @@ abstract class RoomState
     this.currentPollTotalVotes,
     this.viewerVoteOptionId,
     this.currentPollResults,
+    required this.questions,
   });
 
   factory RoomState({
@@ -46,6 +48,7 @@ abstract class RoomState
     int? currentPollTotalVotes,
     int? viewerVoteOptionId,
     _iac4hfcn.PollResults? currentPollResults,
+    required List<_iib9vace.QuestionInfo> questions,
   }) = _RoomStateImpl;
 
   factory RoomState.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -78,6 +81,9 @@ abstract class RoomState
           : _ios9a6x4.Protocol().deserialize<_iac4hfcn.PollResults>(
               jsonSerialization['currentPollResults'],
             ),
+      questions: _ios9a6x4.Protocol().deserialize<List<_iib9vace.QuestionInfo>>(
+        jsonSerialization['questions'],
+      ),
     );
   }
 
@@ -112,6 +118,10 @@ abstract class RoomState
   /// Host: always (live counts while voting). Null when there is no poll.
   _iac4hfcn.PollResults? currentPollResults;
 
+  /// Questions the caller may see (host: all), pinned first, then most
+  /// upvoted, then oldest.
+  List<_iib9vace.QuestionInfo> questions;
+
   /// Returns a shallow copy of this [RoomState]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -127,6 +137,7 @@ abstract class RoomState
     int? viewerVoteOptionId,
     _iac4hfcn.PollResults? currentPollResults =
         const _UndefinedRoomState$currentPollResults(),
+    List<_iib9vace.QuestionInfo>? questions,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -144,6 +155,7 @@ abstract class RoomState
       if (viewerVoteOptionId != null) 'viewerVoteOptionId': viewerVoteOptionId,
       if (currentPollResults != null)
         'currentPollResults': currentPollResults?.toJson(),
+      'questions': questions.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -166,6 +178,7 @@ abstract class RoomState
       if (viewerVoteOptionId != null) 'viewerVoteOptionId': viewerVoteOptionId,
       if (currentPollResults != null)
         'currentPollResults': currentPollResults?.toJsonForProtocol(),
+      'questions': questions.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -198,6 +211,7 @@ class _RoomStateImpl extends RoomState {
     int? currentPollTotalVotes,
     int? viewerVoteOptionId,
     _iac4hfcn.PollResults? currentPollResults,
+    required List<_iib9vace.QuestionInfo> questions,
   }) : super._(
          room: room,
          viewerRole: viewerRole,
@@ -208,6 +222,7 @@ class _RoomStateImpl extends RoomState {
          currentPollTotalVotes: currentPollTotalVotes,
          viewerVoteOptionId: viewerVoteOptionId,
          currentPollResults: currentPollResults,
+         questions: questions,
        );
 
   /// Returns a shallow copy of this [RoomState]
@@ -226,6 +241,7 @@ class _RoomStateImpl extends RoomState {
     Object? viewerVoteOptionId = _Undefined,
     _iac4hfcn.PollResults? currentPollResults =
         const _UndefinedRoomState$currentPollResults(),
+    List<_iib9vace.QuestionInfo>? questions,
   }) {
     return RoomState(
       room: room ?? this.room.copyWith(),
@@ -250,6 +266,8 @@ class _RoomStateImpl extends RoomState {
       currentPollResults: currentPollResults is _isc.UndefinedSentinel
           ? this.currentPollResults?.copyWith()
           : currentPollResults,
+      questions:
+          questions ?? this.questions.map((e0) => e0.copyWith()).toList(),
     );
   }
 }

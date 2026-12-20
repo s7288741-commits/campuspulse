@@ -26,3 +26,6 @@ fields:
   ### Results of currentPoll. Participants: only once it is revealed.
   ### Host: always (live counts while voting). Null when there is no poll.
   currentPollResults: PollResults?
+  ### Questions the caller may see (host: all), pinned first, then most
+  ### upvoted, then oldest.
+  questions: List<QuestionInfo>

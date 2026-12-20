@@ -1,0 +1,20 @@
+### An audience question. Database row (serverOnly); clients get QuestionInfo.
+class: Question
+serverOnly: true
+table: question
+fields:
+  roomId: int, relation(parent=room, onDelete=Cascade)
+  authorParticipantId: int, relation(parent=participant, onDelete=Cascade)
+  text: String
+  ### Normalised text used to refuse duplicates (lower case, single spaces,
+  ### no trailing ?!.).
+  textKey: String
+  status: QuestionStatus
+  pinned: bool, default=false
+  createdAt: DateTime
+  moderatedAt: DateTime?
+indexes:
+  question_room_status_idx:
+    fields: roomId, status
+  question_room_key_idx:
+    fields: roomId, textKey

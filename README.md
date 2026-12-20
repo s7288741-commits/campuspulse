@@ -53,8 +53,8 @@ dart test
 | 2. Polls (`createPoll`, `startPoll`) | ✅ done |
 | 3. Voting (`submitVote`) | ✅ done |
 | 4. Results, streaming, end room (`revealResults`, `endRoom`, `streamRoom`) | ✅ done (105 tests passing in total) |
-| 5a. Poll timers, `launchPoll`, `endPoll` | ✅ done (144 tests passing in total) |
-| 5b. Q&A | in progress |
+| 5a. Poll timers, `launchPoll`, `endPoll` | ✅ done |
+| 5b. Q&A (`submitQuestion`, `listQuestions`, `upvoteQuestion`, `moderateQuestion`) | ✅ done (201 tests passing in total) |
 | 5c. Connect the Flutter frontend | planned |
 | 6. Serverpod Cloud deployment | planned |
 

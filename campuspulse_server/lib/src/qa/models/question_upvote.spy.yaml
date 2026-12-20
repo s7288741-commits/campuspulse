@@ -1,0 +1,13 @@
+### One upvote by one participant on one question. The unique index is the
+### real guarantee against double upvotes.
+class: QuestionUpvote
+serverOnly: true
+table: question_upvote
+fields:
+  questionId: int, relation(parent=question, onDelete=Cascade)
+  participantId: int, relation(parent=participant, onDelete=Cascade)
+  createdAt: DateTime
+indexes:
+  question_upvote_unique_idx:
+    fields: questionId, participantId
+    unique: true

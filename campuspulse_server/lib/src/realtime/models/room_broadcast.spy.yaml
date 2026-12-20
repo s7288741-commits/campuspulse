@@ -6,3 +6,7 @@ serverOnly: true
 fields:
   publicEvent: RoomEvent?
   hostEvent: RoomEvent?
+  ### Optional version for one participant (the author of a question).
+  ### That participant gets it instead of publicEvent.
+  authorParticipantId: int?
+  authorEvent: RoomEvent?

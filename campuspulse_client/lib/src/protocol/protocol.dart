@@ -11,6 +11,8 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:campuspulse_client/src/protocol/qa/models/question_info.dart'
+    as _ihqgtx5l;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'common/models/campuspulse_error_code.dart' as _isxfh98o;
 import 'common/models/campuspulse_exception.dart' as _ixk2ka0r;
@@ -19,6 +21,9 @@ import 'polls/models/poll_info.dart' as _idv3xllk;
 import 'polls/models/poll_option_info.dart' as _ii6w7w6h;
 import 'polls/models/poll_status.dart' as _ib1a8t1s;
 import 'polls/models/poll_timer_info.dart' as _i2vlwxoj;
+import 'qa/models/question_action.dart' as _imyjt3pw;
+import 'qa/models/question_info.dart' as _izsft40v;
+import 'qa/models/question_status.dart' as _ic4ij0aj;
 import 'realtime/models/room_event.dart' as _ig9ar6jm;
 import 'realtime/models/room_event_type.dart' as _imce465r;
 import 'results/models/option_result.dart' as _inkfvp70;
@@ -38,6 +43,9 @@ export 'polls/models/poll_info.dart';
 export 'polls/models/poll_option_info.dart';
 export 'polls/models/poll_status.dart';
 export 'polls/models/poll_timer_info.dart';
+export 'qa/models/question_action.dart';
+export 'qa/models/question_info.dart';
+export 'qa/models/question_status.dart';
 export 'realtime/models/room_event.dart';
 export 'realtime/models/room_event_type.dart';
 export 'results/models/option_result.dart';
@@ -72,6 +80,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ii6w7w6h.PollOptionInfo>,
           _isc.getType<_ib1a8t1s.PollStatus>,
           _isc.getType<_i2vlwxoj.PollTimerInfo>,
+          _isc.getType<_imyjt3pw.QuestionAction>,
+          _isc.getType<_izsft40v.QuestionInfo>,
+          _isc.getType<_ic4ij0aj.QuestionStatus>,
           _isc.getType<_ig9ar6jm.RoomEvent>,
           _isc.getType<_imce465r.RoomEventType>,
           _isc.getType<_inkfvp70.OptionResult>,
@@ -91,6 +102,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ii6w7w6h.PollOptionInfo?>,
           _isc.getType<_ib1a8t1s.PollStatus?>,
           _isc.getType<_i2vlwxoj.PollTimerInfo?>,
+          _isc.getType<_imyjt3pw.QuestionAction?>,
+          _isc.getType<_izsft40v.QuestionInfo?>,
+          _isc.getType<_ic4ij0aj.QuestionStatus?>,
           _isc.getType<_ig9ar6jm.RoomEvent?>,
           _isc.getType<_imce465r.RoomEventType?>,
           _isc.getType<_inkfvp70.OptionResult?>,
@@ -108,7 +122,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i5lw23rb.ParticipantInfo>>,
           _isc.getType<List<_idv3xllk.PollInfo>>,
           _isc.getType<List<_idv3xllk.PollInfo>?>,
+          _isc.getType<List<_izsft40v.QuestionInfo>>,
           _isc.getType<List<String>>,
+          _isc.getType<List<_ihqgtx5l.QuestionInfo>>,
         ],
         modules: const [],
         classNames: const [
@@ -119,6 +135,9 @@ class Protocol extends _isc.SerializationManager
           'PollOptionInfo',
           'PollStatus',
           'PollTimerInfo',
+          'QuestionAction',
+          'QuestionInfo',
+          'QuestionStatus',
           'RoomEvent',
           'RoomEventType',
           'OptionResult',
@@ -178,6 +197,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i2vlwxoj.PollTimerInfo) {
       return _i2vlwxoj.PollTimerInfo.fromJson(data) as T;
+    }
+    if (t == _imyjt3pw.QuestionAction) {
+      return _imyjt3pw.QuestionAction.fromJson(data) as T;
+    }
+    if (t == _izsft40v.QuestionInfo) {
+      return _izsft40v.QuestionInfo.fromJson(data) as T;
+    }
+    if (t == _ic4ij0aj.QuestionStatus) {
+      return _ic4ij0aj.QuestionStatus.fromJson(data) as T;
     }
     if (t == _ig9ar6jm.RoomEvent) {
       return _ig9ar6jm.RoomEvent.fromJson(data) as T;
@@ -242,6 +270,17 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_i2vlwxoj.PollTimerInfo?>()) {
       return (data != null ? _i2vlwxoj.PollTimerInfo.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_imyjt3pw.QuestionAction?>()) {
+      return (data != null ? _imyjt3pw.QuestionAction.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_izsft40v.QuestionInfo?>()) {
+      return (data != null ? _izsft40v.QuestionInfo.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ic4ij0aj.QuestionStatus?>()) {
+      return (data != null ? _ic4ij0aj.QuestionStatus.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_ig9ar6jm.RoomEvent?>()) {
@@ -314,8 +353,20 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_izsft40v.QuestionInfo>) {
+      return (data as List)
+              .map((e) => deserialize<_izsft40v.QuestionInfo>(e))
+              .toList()
+          as T;
+    }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
+    if (t == List<_ihqgtx5l.QuestionInfo>) {
+      return (data as List)
+              .map((e) => deserialize<_ihqgtx5l.QuestionInfo>(e))
+              .toList()
+          as T;
     }
     return super.deserialize<T>(data, t);
   }
@@ -329,6 +380,9 @@ class Protocol extends _isc.SerializationManager
       _ii6w7w6h.PollOptionInfo => 'PollOptionInfo',
       _ib1a8t1s.PollStatus => 'PollStatus',
       _i2vlwxoj.PollTimerInfo => 'PollTimerInfo',
+      _imyjt3pw.QuestionAction => 'QuestionAction',
+      _izsft40v.QuestionInfo => 'QuestionInfo',
+      _ic4ij0aj.QuestionStatus => 'QuestionStatus',
       _ig9ar6jm.RoomEvent => 'RoomEvent',
       _imce465r.RoomEventType => 'RoomEventType',
       _inkfvp70.OptionResult => 'OptionResult',
@@ -369,6 +423,12 @@ class Protocol extends _isc.SerializationManager
         return 'PollStatus';
       case _i2vlwxoj.PollTimerInfo():
         return 'PollTimerInfo';
+      case _imyjt3pw.QuestionAction():
+        return 'QuestionAction';
+      case _izsft40v.QuestionInfo():
+        return 'QuestionInfo';
+      case _ic4ij0aj.QuestionStatus():
+        return 'QuestionStatus';
       case _ig9ar6jm.RoomEvent():
         return 'RoomEvent';
       case _imce465r.RoomEventType():
@@ -423,6 +483,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'PollTimerInfo') {
       return deserialize<_i2vlwxoj.PollTimerInfo>(data['data']);
+    }
+    if (dataClassName == 'QuestionAction') {
+      return deserialize<_imyjt3pw.QuestionAction>(data['data']);
+    }
+    if (dataClassName == 'QuestionInfo') {
+      return deserialize<_izsft40v.QuestionInfo>(data['data']);
+    }
+    if (dataClassName == 'QuestionStatus') {
+      return deserialize<_ic4ij0aj.QuestionStatus>(data['data']);
     }
     if (dataClassName == 'RoomEvent') {
       return deserialize<_ig9ar6jm.RoomEvent>(data['data']);

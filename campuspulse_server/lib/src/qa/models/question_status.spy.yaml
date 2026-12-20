@@ -1,0 +1,11 @@
+### pending: waiting for the host (only the host and the author see it).
+### approved / answered: public. rejected / hidden: only the host and the
+### author see it.
+enum: QuestionStatus
+serialized: byName
+values:
+  - pending
+  - approved
+  - answered
+  - rejected
+  - hidden

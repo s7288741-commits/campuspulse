@@ -22,11 +22,15 @@ abstract class RoomBroadcast
   RoomBroadcast._({
     this.publicEvent,
     this.hostEvent,
+    this.authorParticipantId,
+    this.authorEvent,
   });
 
   factory RoomBroadcast({
     _ihyfom77.RoomEvent? publicEvent,
     _ihyfom77.RoomEvent? hostEvent,
+    int? authorParticipantId,
+    _ihyfom77.RoomEvent? authorEvent,
   }) = _RoomBroadcastImpl;
 
   factory RoomBroadcast.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -41,12 +45,24 @@ abstract class RoomBroadcast
           : _i3yc8a0r.Protocol().deserialize<_ihyfom77.RoomEvent>(
               jsonSerialization['hostEvent'],
             ),
+      authorParticipantId: jsonSerialization['authorParticipantId'] as int?,
+      authorEvent: jsonSerialization['authorEvent'] == null
+          ? null
+          : _i3yc8a0r.Protocol().deserialize<_ihyfom77.RoomEvent>(
+              jsonSerialization['authorEvent'],
+            ),
     );
   }
 
   _ihyfom77.RoomEvent? publicEvent;
 
   _ihyfom77.RoomEvent? hostEvent;
+
+  /// Optional version for one participant (the author of a question).
+  /// That participant gets it instead of publicEvent.
+  int? authorParticipantId;
+
+  _ihyfom77.RoomEvent? authorEvent;
 
   /// Returns a shallow copy of this [RoomBroadcast]
   /// with some or all fields replaced by the given arguments.
@@ -56,6 +72,9 @@ abstract class RoomBroadcast
         const _UndefinedRoomBroadcast$publicEvent(),
     _ihyfom77.RoomEvent? hostEvent =
         const _UndefinedRoomBroadcast$publicEvent(),
+    int? authorParticipantId,
+    _ihyfom77.RoomEvent? authorEvent =
+        const _UndefinedRoomBroadcast$publicEvent(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -63,6 +82,9 @@ abstract class RoomBroadcast
       '__className__': 'RoomBroadcast',
       if (publicEvent != null) 'publicEvent': publicEvent?.toJson(),
       if (hostEvent != null) 'hostEvent': hostEvent?.toJson(),
+      if (authorParticipantId != null)
+        'authorParticipantId': authorParticipantId,
+      if (authorEvent != null) 'authorEvent': authorEvent?.toJson(),
     };
   }
 
@@ -77,6 +99,8 @@ abstract class RoomBroadcast
   }
 }
 
+class _Undefined {}
+
 class _UndefinedRoomBroadcast$publicEvent extends _is.UndefinedSentinel
     implements _ihyfom77.RoomEvent {
   const _UndefinedRoomBroadcast$publicEvent();
@@ -86,9 +110,13 @@ class _RoomBroadcastImpl extends RoomBroadcast {
   _RoomBroadcastImpl({
     _ihyfom77.RoomEvent? publicEvent,
     _ihyfom77.RoomEvent? hostEvent,
+    int? authorParticipantId,
+    _ihyfom77.RoomEvent? authorEvent,
   }) : super._(
          publicEvent: publicEvent,
          hostEvent: hostEvent,
+         authorParticipantId: authorParticipantId,
+         authorEvent: authorEvent,
        );
 
   /// Returns a shallow copy of this [RoomBroadcast]
@@ -100,6 +128,9 @@ class _RoomBroadcastImpl extends RoomBroadcast {
         const _UndefinedRoomBroadcast$publicEvent(),
     _ihyfom77.RoomEvent? hostEvent =
         const _UndefinedRoomBroadcast$publicEvent(),
+    Object? authorParticipantId = _Undefined,
+    _ihyfom77.RoomEvent? authorEvent =
+        const _UndefinedRoomBroadcast$publicEvent(),
   }) {
     return RoomBroadcast(
       publicEvent: publicEvent is _is.UndefinedSentinel
@@ -108,6 +139,12 @@ class _RoomBroadcastImpl extends RoomBroadcast {
       hostEvent: hostEvent is _is.UndefinedSentinel
           ? this.hostEvent?.copyWith()
           : hostEvent,
+      authorParticipantId: authorParticipantId is int?
+          ? authorParticipantId
+          : this.authorParticipantId,
+      authorEvent: authorEvent is _is.UndefinedSentinel
+          ? this.authorEvent?.copyWith()
+          : authorEvent,
     );
   }
 }

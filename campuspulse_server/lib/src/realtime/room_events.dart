@@ -43,7 +43,20 @@ abstract final class RoomEvents {
   static RoomBroadcast toHostOnly(RoomEvent event) =>
       RoomBroadcast(hostEvent: event);
 
-  /// The version of [broadcast] a subscriber with [role] may receive.
-  static RoomEvent? forRole(RoomBroadcast broadcast, ViewerRole role) =>
-      role == ViewerRole.host ? broadcast.hostEvent : broadcast.publicEvent;
+  /// The version of [broadcast] this subscriber may receive: the host
+  /// version, the author version (for that one participant), or the public
+  /// version. Null means "nothing for you".
+  static RoomEvent? forViewer(
+    RoomBroadcast broadcast,
+    ViewerRole role,
+    int? participantId,
+  ) {
+    if (role == ViewerRole.host) return broadcast.hostEvent;
+    if (broadcast.authorEvent != null &&
+        participantId != null &&
+        participantId == broadcast.authorParticipantId) {
+      return broadcast.authorEvent;
+    }
+    return broadcast.publicEvent;
+  }
 }

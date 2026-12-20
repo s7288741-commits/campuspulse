@@ -53,7 +53,26 @@ enum CampusPulseErrorCode implements _isc.SerializableModel {
   votingClosed,
 
   /// The poll's timer is paused; votes are accepted again after resume.
-  votingPaused;
+  votingPaused,
+
+  /// No such question in this room, or the caller may not see it.
+  questionNotFound,
+
+  /// An active question in this room already says the same thing.
+  duplicateQuestion,
+
+  /// This participant already has 3 questions waiting for the host.
+  tooManyPending,
+  alreadyUpvoted,
+
+  /// Participants cannot upvote their own question.
+  ownQuestion,
+
+  /// At most 3 questions can be pinned in a room.
+  pinLimitReached,
+
+  /// That moderation action is not allowed from the question's status.
+  invalidModeration;
 
   static CampusPulseErrorCode fromJson(String name) {
     switch (name) {
@@ -83,6 +102,20 @@ enum CampusPulseErrorCode implements _isc.SerializableModel {
         return CampusPulseErrorCode.votingClosed;
       case 'votingPaused':
         return CampusPulseErrorCode.votingPaused;
+      case 'questionNotFound':
+        return CampusPulseErrorCode.questionNotFound;
+      case 'duplicateQuestion':
+        return CampusPulseErrorCode.duplicateQuestion;
+      case 'tooManyPending':
+        return CampusPulseErrorCode.tooManyPending;
+      case 'alreadyUpvoted':
+        return CampusPulseErrorCode.alreadyUpvoted;
+      case 'ownQuestion':
+        return CampusPulseErrorCode.ownQuestion;
+      case 'pinLimitReached':
+        return CampusPulseErrorCode.pinLimitReached;
+      case 'invalidModeration':
+        return CampusPulseErrorCode.invalidModeration;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "CampusPulseErrorCode"',

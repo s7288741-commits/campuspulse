@@ -8,6 +8,7 @@ import '../common/tokens.dart';
 import '../common/validation.dart';
 import '../generated/protocol.dart';
 import '../polls/poll_views.dart';
+import '../qa/qa_views.dart';
 import '../realtime/room_events.dart';
 import '../results/results_service.dart';
 import '../votes/vote_service.dart';
@@ -176,6 +177,12 @@ abstract final class RoomService {
       currentPollTotalVotes: progress?.$1,
       viewerVoteOptionId: progress?.$2,
       currentPollResults: results,
+      questions: await QaViews.forViewer(
+        session,
+        room.id!,
+        viewerRole,
+        viewerParticipantId,
+      ),
       // Drafts are host-only: participants must not see upcoming questions.
       polls: viewerRole == ViewerRole.host ? polls : null,
       participants: [
@@ -299,17 +306,19 @@ abstract final class RoomService {
     // client cancelled at a yield. Inside `await for` it would keep waiting
     // for the room's next event; `yield*` passes the cancel straight to the
     // channel subscription, so a disconnect frees it at once.
-    yield* _liveEvents(updates, access.role);
+    yield* _liveEvents(updates, access.role, access.participant?.id);
   }
 
-  /// Channel broadcasts -> the events [role] may see. Ends after roomEnded.
+  /// Channel broadcasts -> the events this viewer may see. Ends after
+  /// roomEnded.
   static Stream<RoomEvent> _liveEvents(
     Stream<RoomBroadcast> updates,
     ViewerRole role,
+    int? participantId,
   ) => updates.transform(
     StreamTransformer.fromHandlers(
       handleData: (broadcast, sink) {
-        final event = RoomEvents.forRole(broadcast, role);
+        final event = RoomEvents.forViewer(broadcast, role, participantId);
         if (event == null) return; // e.g. a host-only event
         sink.add(event);
         if (event.type == RoomEventType.roomEnded) sink.close();

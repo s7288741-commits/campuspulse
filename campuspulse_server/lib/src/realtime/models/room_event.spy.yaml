@@ -20,3 +20,5 @@ fields:
   results: PollResults?
   ### roomEnded: the ended room.
   room: RoomInfo?
+  question: QuestionInfo?
+  questionId: int?

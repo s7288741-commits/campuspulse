@@ -12,9 +12,12 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:campuspulse_server/src/generated/future_calls.dart'
     as _iz14xp6v;
+import 'package:campuspulse_server/src/generated/qa/models/question_action.dart'
+    as _it4wn006;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../greetings/greeting_endpoint.dart' as _il624ik7;
 import '../polls/poll_endpoint.dart' as _ia14f6eo;
+import '../qa/qa_endpoint.dart' as _i0qgkg07;
 import '../rooms/room_endpoint.dart' as _idkvzxf4;
 export 'future_calls.dart' show ServerpodFutureCallsGetter;
 
@@ -37,6 +40,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'poll',
+          null,
+        ),
+      'qa': _i0qgkg07.QaEndpoint()
+        ..initialize(
+          server,
+          'qa',
           null,
         ),
       'room': _idkvzxf4.RoomEndpoint()
@@ -387,6 +396,136 @@ class Endpoints extends _is.EndpointDispatch {
                     params['roomCode'],
                     params['hostToken'],
                     params['pollId'],
+                  ),
+        ),
+      },
+    );
+    connectors['qa'] = _is.EndpointConnector(
+      name: 'qa',
+      endpoint: endpoints['qa']!,
+      methodConnectors: {
+        'submitQuestion': _is.MethodConnector(
+          name: 'submitQuestion',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'participantToken': _is.ParameterDescription(
+              name: 'participantToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['qa'] as _i0qgkg07.QaEndpoint).submitQuestion(
+                    session,
+                    params['roomCode'],
+                    params['participantToken'],
+                    params['text'],
+                  ),
+        ),
+        'listQuestions': _is.MethodConnector(
+          name: 'listQuestions',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['qa'] as _i0qgkg07.QaEndpoint).listQuestions(
+                    session,
+                    params['roomCode'],
+                    params['token'],
+                  ),
+        ),
+        'upvoteQuestion': _is.MethodConnector(
+          name: 'upvoteQuestion',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'participantToken': _is.ParameterDescription(
+              name: 'participantToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'questionId': _is.ParameterDescription(
+              name: 'questionId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['qa'] as _i0qgkg07.QaEndpoint).upvoteQuestion(
+                    session,
+                    params['roomCode'],
+                    params['participantToken'],
+                    params['questionId'],
+                  ),
+        ),
+        'moderateQuestion': _is.MethodConnector(
+          name: 'moderateQuestion',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'questionId': _is.ParameterDescription(
+              name: 'questionId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'action': _is.ParameterDescription(
+              name: 'action',
+              type: _is.getType<_it4wn006.QuestionAction>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['qa'] as _i0qgkg07.QaEndpoint).moderateQuestion(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['questionId'],
+                    params['action'],
                   ),
         ),
       },

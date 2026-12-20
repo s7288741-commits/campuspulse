@@ -15,6 +15,10 @@ import 'package:campuspulse_client/src/protocol/greetings/greeting.dart'
     as _ibpc0vme;
 import 'package:campuspulse_client/src/protocol/polls/models/poll_info.dart'
     as _ie79a0zp;
+import 'package:campuspulse_client/src/protocol/qa/models/question_action.dart'
+    as _ia5q8vnn;
+import 'package:campuspulse_client/src/protocol/qa/models/question_info.dart'
+    as _ihqgtx5l;
 import 'package:campuspulse_client/src/protocol/realtime/models/room_event.dart'
     as _ifzntme6;
 import 'package:campuspulse_client/src/protocol/results/models/poll_results.dart'
@@ -253,6 +257,91 @@ class EndpointPoll extends _isc.EndpointRef {
   );
 }
 
+/// Audience Q&A. Called from Flutter as `client.qa.<method>(...)`.
+/// {@category Endpoint}
+class EndpointQa extends _isc.EndpointRef {
+  EndpointQa(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'qa';
+
+  /// Participant asks a question (8-200 characters). It starts `pending`;
+  /// only the host and the author see it until the host approves it.
+  ///
+  /// Errors: `invalidInput`, `duplicateQuestion`, `tooManyPending` (3 already
+  /// waiting), `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden`
+  /// (host token).
+  _ida.Future<_ihqgtx5l.QuestionInfo> submitQuestion(
+    String roomCode,
+    String participantToken,
+    String text,
+  ) => caller.callServerEndpoint<_ihqgtx5l.QuestionInfo>(
+    'qa',
+    'submitQuestion',
+    {
+      'roomCode': roomCode,
+      'participantToken': participantToken,
+      'text': text,
+    },
+  );
+
+  /// Questions the caller may see: the host sees all; a participant sees
+  /// approved and answered questions plus their own. Pinned first, then most
+  /// upvoted, then oldest. Works in an ended room too.
+  ///
+  /// Errors: `roomNotFound`, `unauthorized`.
+  _ida.Future<List<_ihqgtx5l.QuestionInfo>> listQuestions(
+    String roomCode,
+    String token,
+  ) => caller.callServerEndpoint<List<_ihqgtx5l.QuestionInfo>>(
+    'qa',
+    'listQuestions',
+    {
+      'roomCode': roomCode,
+      'token': token,
+    },
+  );
+
+  /// Participant upvotes a public question of someone else, once.
+  ///
+  /// Errors: `questionNotFound` (also for questions the caller may not see),
+  /// `ownQuestion`, `alreadyUpvoted`, `roomEnded`, `unauthorized`,
+  /// `forbidden` (host token).
+  _ida.Future<_ihqgtx5l.QuestionInfo> upvoteQuestion(
+    String roomCode,
+    String participantToken,
+    int questionId,
+  ) => caller.callServerEndpoint<_ihqgtx5l.QuestionInfo>(
+    'qa',
+    'upvoteQuestion',
+    {
+      'roomCode': roomCode,
+      'participantToken': participantToken,
+      'questionId': questionId,
+    },
+  );
+
+  /// Host moderates a question. See [QuestionAction] for what is allowed.
+  ///
+  /// Errors: `invalidModeration`, `pinLimitReached`, `questionNotFound`,
+  /// `roomEnded`, `unauthorized`, `forbidden`.
+  _ida.Future<_ihqgtx5l.QuestionInfo> moderateQuestion(
+    String roomCode,
+    String hostToken,
+    int questionId,
+    _ia5q8vnn.QuestionAction action,
+  ) => caller.callServerEndpoint<_ihqgtx5l.QuestionInfo>(
+    'qa',
+    'moderateQuestion',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'questionId': questionId,
+      'action': action,
+    },
+  );
+}
+
 /// Room lifecycle. Called from Flutter as `client.room.<method>(...)`.
 ///
 /// Every method either returns its result or throws [CampusPulseException]
@@ -390,12 +479,15 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointPoll poll = EndpointPoll(this);
 
+  late final EndpointQa qa = EndpointQa(this);
+
   late final EndpointRoom room = EndpointRoom(this);
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'greeting': greeting,
     'poll': poll,
+    'qa': qa,
     'room': room,
   };
 

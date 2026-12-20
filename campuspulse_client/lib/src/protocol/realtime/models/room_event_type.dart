@@ -29,6 +29,17 @@ enum RoomEventType implements _isc.SerializableModel {
   /// A timer was added, paused or resumed. `poll.timer` has the new state.
   pollTimerChanged,
 
+  /// A question was asked. Host and its author only.
+  questionSubmitted,
+
+  /// A question's status, pin or upvote count changed. Sent to whoever
+  /// may see the question.
+  questionChanged,
+
+  /// A public question was hidden: other participants should drop it.
+  /// Carries questionId only.
+  questionRemoved,
+
   /// A vote was saved. Participants get the total; the host also gets
   /// live per-option results.
   voteCountChanged,
@@ -51,6 +62,12 @@ enum RoomEventType implements _isc.SerializableModel {
         return RoomEventType.pollClosed;
       case 'pollTimerChanged':
         return RoomEventType.pollTimerChanged;
+      case 'questionSubmitted':
+        return RoomEventType.questionSubmitted;
+      case 'questionChanged':
+        return RoomEventType.questionChanged;
+      case 'questionRemoved':
+        return RoomEventType.questionRemoved;
       case 'voteCountChanged':
         return RoomEventType.voteCountChanged;
       case 'resultsRevealed':

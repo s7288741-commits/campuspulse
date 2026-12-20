@@ -34,6 +34,18 @@ abstract final class Validate {
   static String question(String raw) =>
       _text(raw, field: 'Question', maxLength: questionMaxLength);
 
+  /// Audience question: trims and collapses whitespace; 8-200 characters.
+  static String questionText(String raw) {
+    final value = _text(raw, field: 'Question', maxLength: 200);
+    if (value.runes.length < 8) {
+      throw cpError(
+        CampusPulseErrorCode.invalidInput,
+        'Question must be at least 8 characters.',
+      );
+    }
+    return value;
+  }
+
   /// 2-6 options, each 1-80 characters after trimming, no duplicates
   /// (ignoring case). Order is preserved.
   static List<String> options(List<String> raw) {

@@ -456,3 +456,65 @@ shows why it matters.)
 ### Known limitations
 - Several server instances: future calls are claimed through the database, so each close runs once; the
   `pollClosed` event still needs Redis to reach streams on other instances (same as Phase 4).
+
+---
+
+## Phase 5b — Audience Q&A ✅
+
+### Source files
+| File | Purpose |
+|---|---|
+| `lib/src/qa/question_rules.dart` | pure rules: duplicate key, visibility, moderation state machine, limits |
+| `lib/src/qa/qa_views.dart` | questions a viewer may see, with upvote counts and "did I upvote" (4 queries per list) |
+| `lib/src/qa/qa_service.dart` | submit, list, upvote, moderate; events per viewer |
+| `lib/src/qa/qa_endpoint.dart` | `client.qa.*` |
+| `lib/src/realtime/room_events.dart` | broadcasts gained an **author version**: the one participant who asked gets it instead of the public version |
+| `lib/src/rooms/room_service.dart` | `RoomState.questions`, filtered for the viewer |
+
+### Database (migration `20261220131620746`, reviewed: only creates two tables)
+`question` (room and author foreign keys, cascade on delete; indexes on `(roomId, status)` and `(roomId, textKey)`),
+`question_upvote` (**unique** `(questionId, participantId)`).
+
+### How each rule is enforced
+| Rule | Where |
+|---|---|
+| Pending/rejected/hidden questions reach only the host and the author | `QuestionRules.visibleTo` for lists and snapshots; author/host versions of each event; others get nothing or `questionRemoved` (id only) |
+| One upvote per person per question | app check for a friendly error + PostgreSQL unique index as the guarantee |
+| No duplicates, max 3 pending, max 3 pinned — even under double-taps | every Q&A write takes a **per-room transaction lock** (`pg_advisory_xact_lock`), so Q&A writes in a room run one at a time; votes are not blocked by it |
+| Nothing after the room ends | room row `FOR SHARE` in every Q&A write, as for votes |
+| No guessing what is hidden | upvoting a question you may not see answers `questionNotFound`, same as a wrong id |
+
+### Tests executed (all run, output observed)
+| Suite | Result |
+|---|---|
+| Q&A rules unit tests (37): every status × action pair of the state machine, duplicate keys, text limits, visibility | ✅ pass |
+| Q&A integration tests (20), including 4 real-concurrency races | ✅ pass |
+| **Total `dart test`** | ✅ **201/201 passed**; `dart analyze`: no issues (server, client, Flutter template app) |
+
+**Races (10 rounds each, separate transactions):** the same question from 6 people at once → saved once;
+6 different questions from one person at once → exactly 3 saved; a double-tap upvote → one row;
+pinning 5 at once → exactly 3 pinned.
+
+### Mutation checks
+| Deliberate bug | Result |
+|---|---|
+| Q1 per-room Q&A lock removed | ✅ caught by 3 races: **6 of 6** duplicates saved, **6** pending for one person, all 5 pinned |
+| Q2 participants see every question | ✅ caught |
+| Q3 author versions of events ignored | ✅ caught (2 tests) |
+| Q4 a hidden question re-sent in full to others | ✅ caught |
+| Q5 upvoting your own question allowed | ✅ caught |
+| Q6 upvoting a question you may not see allowed | ✅ caught |
+| Q7 a rejected question still blocks the same text | ✅ caught |
+| **Q8 app's "already upvoted" check removed** | **all tests still pass: the unique index alone prevents double upvotes** |
+| Q8b app check **and** unique-violation handling removed | ✅ caught (3 tests, including the double-tap race) |
+
+### Live check (real server, generated client, real HTTP + WebSocket), 13/13 passed
+Ada asks → pending, live to host and Ada only; Bob's list empty; Bob's near-duplicate (other case, no `?`) →
+`duplicateQuestion`; approve → Bob gets `questionChanged`; Bob upvotes (1) and again (`alreadyUpvoted`); Ada upvotes
+her own (`ownQuestion`); pin; hide → Bob gets `questionRemoved` with the id only, Ada still sees hers as hidden and
+unpinned, Bob's list is empty. Bob's stream: `snapshot > questionChanged ×3 > questionRemoved` (never
+`questionSubmitted`). No tokens in any event; no tokens, hashes or question text in the server log.
+
+### Not built (deliberate)
+Leaderboard and session analytics from the handoff: not built on the server (the brief excludes complex
+analytics). The frontend keeps them as local, clearly labelled features.

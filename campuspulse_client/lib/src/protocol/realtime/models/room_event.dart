@@ -13,6 +13,7 @@
 import 'package:campuspulse_client/src/protocol/protocol.dart' as _ios9a6x4;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../../polls/models/poll_info.dart' as _i396hcqo;
+import '../../qa/models/question_info.dart' as _iib9vace;
 import '../../realtime/models/room_event_type.dart' as _i6u57npy;
 import '../../results/models/poll_results.dart' as _iac4hfcn;
 import '../../rooms/models/participant_info.dart' as _iq4vo69h;
@@ -35,6 +36,8 @@ abstract class RoomEvent
     this.totalVotes,
     this.results,
     this.room,
+    this.question,
+    this.questionId,
   });
 
   factory RoomEvent({
@@ -48,6 +51,8 @@ abstract class RoomEvent
     int? totalVotes,
     _iac4hfcn.PollResults? results,
     _i3q8bv8x.RoomInfo? room,
+    _iib9vace.QuestionInfo? question,
+    int? questionId,
   }) = _RoomEventImpl;
 
   factory RoomEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -84,6 +89,12 @@ abstract class RoomEvent
           : _ios9a6x4.Protocol().deserialize<_i3q8bv8x.RoomInfo>(
               jsonSerialization['room'],
             ),
+      question: jsonSerialization['question'] == null
+          ? null
+          : _ios9a6x4.Protocol().deserialize<_iib9vace.QuestionInfo>(
+              jsonSerialization['question'],
+            ),
+      questionId: jsonSerialization['questionId'] as int?,
     );
   }
 
@@ -114,6 +125,10 @@ abstract class RoomEvent
   /// roomEnded: the ended room.
   _i3q8bv8x.RoomInfo? room;
 
+  _iib9vace.QuestionInfo? question;
+
+  int? questionId;
+
   /// Returns a shallow copy of this [RoomEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -129,6 +144,8 @@ abstract class RoomEvent
     int? totalVotes,
     _iac4hfcn.PollResults? results = const _UndefinedRoomEvent$results(),
     _i3q8bv8x.RoomInfo? room = const _UndefinedRoomEvent$room(),
+    _iib9vace.QuestionInfo? question = const _UndefinedRoomEvent$question(),
+    int? questionId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -144,6 +161,8 @@ abstract class RoomEvent
       if (totalVotes != null) 'totalVotes': totalVotes,
       if (results != null) 'results': results?.toJson(),
       if (room != null) 'room': room?.toJson(),
+      if (question != null) 'question': question?.toJson(),
+      if (questionId != null) 'questionId': questionId,
     };
   }
 
@@ -161,6 +180,8 @@ abstract class RoomEvent
       if (totalVotes != null) 'totalVotes': totalVotes,
       if (results != null) 'results': results?.toJsonForProtocol(),
       if (room != null) 'room': room?.toJsonForProtocol(),
+      if (question != null) 'question': question?.toJsonForProtocol(),
+      if (questionId != null) 'questionId': questionId,
     };
   }
 
@@ -197,6 +218,11 @@ class _UndefinedRoomEvent$room extends _isc.UndefinedSentinel
   const _UndefinedRoomEvent$room();
 }
 
+class _UndefinedRoomEvent$question extends _isc.UndefinedSentinel
+    implements _iib9vace.QuestionInfo {
+  const _UndefinedRoomEvent$question();
+}
+
 class _RoomEventImpl extends RoomEvent {
   _RoomEventImpl({
     required _i6u57npy.RoomEventType type,
@@ -209,6 +235,8 @@ class _RoomEventImpl extends RoomEvent {
     int? totalVotes,
     _iac4hfcn.PollResults? results,
     _i3q8bv8x.RoomInfo? room,
+    _iib9vace.QuestionInfo? question,
+    int? questionId,
   }) : super._(
          type: type,
          roomId: roomId,
@@ -220,6 +248,8 @@ class _RoomEventImpl extends RoomEvent {
          totalVotes: totalVotes,
          results: results,
          room: room,
+         question: question,
+         questionId: questionId,
        );
 
   /// Returns a shallow copy of this [RoomEvent]
@@ -238,6 +268,8 @@ class _RoomEventImpl extends RoomEvent {
     Object? totalVotes = _Undefined,
     _iac4hfcn.PollResults? results = const _UndefinedRoomEvent$results(),
     _i3q8bv8x.RoomInfo? room = const _UndefinedRoomEvent$room(),
+    _iib9vace.QuestionInfo? question = const _UndefinedRoomEvent$question(),
+    Object? questionId = _Undefined,
   }) {
     return RoomEvent(
       type: type ?? this.type,
@@ -256,6 +288,10 @@ class _RoomEventImpl extends RoomEvent {
           ? this.results?.copyWith()
           : results,
       room: room is _isc.UndefinedSentinel ? this.room?.copyWith() : room,
+      question: question is _isc.UndefinedSentinel
+          ? this.question?.copyWith()
+          : question,
+      questionId: questionId is int? ? questionId : this.questionId,
     );
   }
 }

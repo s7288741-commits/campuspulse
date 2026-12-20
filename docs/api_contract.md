@@ -32,6 +32,7 @@ Anything else (network down, server bug) arrives as a generic client exception: 
 | `pollNotFound`, `pollNotActive` (draft), `invalidPollTransition`, `invalidOption`, `alreadyVoted` | Poll/vote errors |
 | `votingClosed` | The poll stopped taking votes (host closed it, timer ran out, or revealed) |
 | `votingPaused` | The poll's timer is paused; try again after resume |
+| `questionNotFound`, `duplicateQuestion`, `tooManyPending`, `alreadyUpvoted`, `ownQuestion`, `pinLimitReached`, `invalidModeration` | Q&A errors (see the qa endpoint) |
 
 Text input everywhere (room names, nicknames, questions, options) refuses control characters,
 zero-width characters and text-direction overrides (`invalidInput`).
@@ -100,6 +101,9 @@ zero-width characters and text-direction overrides (`invalidInput`).
 | `pollStarted` | everyone | `poll`, `pollId`, `totalVotes` (0) |
 | `pollClosed` | everyone | `poll` (status `closed`), `pollId`; never results |
 | `pollTimerChanged` | everyone | `poll` (with the new `timer`), `pollId` |
+| `questionSubmitted` | host **and the author** only | `question` (pending) |
+| `questionChanged` | whoever may see the question (public → everyone; otherwise host + author) | `question` (status, pin, upvote count; `viewerUpvoted` is null) |
+| `questionRemoved` | other participants, when a public question is hidden | `questionId` only |
 | `voteCountChanged` | everyone | `pollId`, `totalVotes`; **host only** also `results` |
 | `resultsRevealed` | everyone | `poll`, `pollId`, `totalVotes`, `results` |
 | `roomEnded` | everyone | `room` |
@@ -195,19 +199,60 @@ Adds a timer (10–3600 s, starting now) to a running poll that has none. Errors
 | After | the host can start the next poll |
 
 
+## qa endpoint (`client.qa`)
+
+Statuses: `pending` (host + author see it) → `approved` / `answered` (public) · `rejected` / `hidden` (host + author).
+Participants see public questions plus their own; the host sees all. `RoomState.questions` and every stream
+event follow the same rule.
+
+### `submitQuestion(String roomCode, String participantToken, String text) → QuestionInfo` ✅
+| | |
+|---|---|
+| Auth | participant of this room (host: `forbidden`) |
+| Input | 8–200 characters after trimming; no hidden characters |
+| Rules | refused as `duplicateQuestion` if an active (not rejected/hidden) question in the room has the same text, ignoring case, spacing and trailing `?!.`; at most **3 pending** per participant (`tooManyPending`) |
+| Errors | `invalidInput`, `duplicateQuestion`, `tooManyPending`, `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden` |
+| Stream | host and author: `questionSubmitted` |
+
+### `listQuestions(String roomCode, String token) → List<QuestionInfo>` ✅
+Host or participant. Pinned first, then most upvoted, then oldest. `viewerUpvoted` set for participants.
+Works in an ended room. Errors: `roomNotFound`, `unauthorized`.
+
+### `upvoteQuestion(String roomCode, String participantToken, int questionId) → QuestionInfo` ✅
+| | |
+|---|---|
+| Rules | once per participant (PostgreSQL unique index); not your own; only public questions |
+| Errors | `questionNotFound` (also for a question you may not see), `ownQuestion`, `alreadyUpvoted`, `roomEnded`, `unauthorized`, `forbidden` (host) |
+| Stream | everyone: `questionChanged` with the new count |
+
+### `moderateQuestion(String roomCode, String hostToken, int questionId, QuestionAction action) → QuestionInfo` ✅
+| Action | Allowed from | Result |
+|---|---|---|
+| `approve` | pending, rejected, hidden | approved |
+| `reject` | pending | rejected |
+| `answer` | approved | answered |
+| `hideQuestion` | approved, answered | hidden, unpinned (named so because `hide` is reserved in Dart) |
+| `pin` / `unpin` | approved, answered | pinned / not; at most **3 pinned** per room (`pinLimitReached`) |
+
+Anything else: `invalidModeration`. Other errors: `questionNotFound`, `roomEnded`, `unauthorized`, `forbidden`.
+Stream: host and author get `questionChanged`; others get `questionChanged` if the question is public, or
+`questionRemoved` if it was public and no longer is.
+
 ## Models
-- `RoomState { room, viewerRole, viewerParticipantId?, participants, currentPoll?, polls?, currentPollTotalVotes?, viewerVoteOptionId?, currentPollResults? }`
+- `RoomState { room, viewerRole, viewerParticipantId?, participants, currentPoll?, polls?, currentPollTotalVotes?, viewerVoteOptionId?, currentPollResults?, questions }`
   - `currentPoll`: the active poll, else the most recently started one (closed or revealed), else null. Never a draft.
   - `polls`: host only (null for participants): every poll, oldest first, drafts included.
   - `currentPollTotalVotes`: votes in `currentPoll` (null if no current poll).
   - `viewerVoteOptionId`: the caller's own vote in `currentPoll`; null if not voted, or for the host.
   - `currentPollResults`: host: always (live counts); participants: only once `currentPoll` is revealed, otherwise null.
+  - `questions`: the questions the caller may see, in display order.
 - `PollResults { pollId, totalVotes, options: List<OptionResult> }`
 - `OptionResult { optionId, optionText, displayOrder, votes, percentage }` (display order; `percentage` has one decimal and
   the options always add up to exactly 100.0 when there is at least one vote, all 0.0 when there are none)
-- `RoomEvent { type: RoomEventType, roomId, state?, participant?, participantCount?, poll?, pollId?, totalVotes?, results?, room? }`
+- `RoomEvent { type: RoomEventType, roomId, state?, participant?, participantCount?, poll?, pollId?, totalVotes?, results?, room?, question?, questionId? }`
 - `PollInfo { pollId, question, status: PollStatus(draft|active|closed|revealed), options: List<PollOptionInfo>, createdAt, startedAt?, closedAt?, revealedAt?, eligibleCount, timer: PollTimerInfo? }`
 - `PollTimerInfo { durationMs, endsAt?, pausedRemainingMs?, serverNow }`
+- `QuestionInfo { questionId, authorParticipantId, authorNickname, text, status: QuestionStatus, pinned, upvotes, createdAt, viewerUpvoted? }`
 - `PollOptionInfo { optionId, optionText, displayOrder }` (sorted by `displayOrder`)
 - `RoomInfo { roomId, roomCode, roomName, status: RoomStatus(waiting|live|ended), createdAt, endedAt? }`
 - `ParticipantInfo { participantId, nickname, joinedAt }` (ordered by join time)

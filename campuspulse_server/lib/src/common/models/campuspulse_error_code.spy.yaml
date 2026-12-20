@@ -30,3 +30,16 @@ values:
   - votingClosed
   ### The poll's timer is paused; votes are accepted again after resume.
   - votingPaused
+  ### No such question in this room, or the caller may not see it.
+  - questionNotFound
+  ### An active question in this room already says the same thing.
+  - duplicateQuestion
+  ### This participant already has 3 questions waiting for the host.
+  - tooManyPending
+  - alreadyUpvoted
+  ### Participants cannot upvote their own question.
+  - ownQuestion
+  ### At most 3 questions can be pinned in a room.
+  - pinLimitReached
+  ### That moderation action is not allowed from the question's status.
+  - invalidModeration
