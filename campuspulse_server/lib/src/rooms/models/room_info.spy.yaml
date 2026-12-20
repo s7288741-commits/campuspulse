@@ -4,6 +4,7 @@ fields:
   roomId: int
   roomCode: String
   roomName: String
+  description: String?
   status: RoomStatus
   createdAt: DateTime
   endedAt: DateTime?

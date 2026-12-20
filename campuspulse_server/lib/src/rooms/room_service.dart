@@ -21,8 +21,13 @@ abstract final class RoomService {
   /// badly wrong, so we fail loudly instead of looping forever.
   static const maxCodeAttempts = 8;
 
-  static Future<RoomCreated> create(Session session, String roomName) async {
+  static Future<RoomCreated> create(
+    Session session,
+    String roomName, {
+    String? description,
+  }) async {
     final name = Validate.roomName(roomName);
+    final about = Validate.roomDescription(description);
     final hostToken = Tokens.generate();
     final hostTokenHash = Tokens.hash(hostToken);
 
@@ -35,6 +40,7 @@ abstract final class RoomService {
           Room(
             roomCode: RoomCodes.next(),
             roomName: name,
+            description: about,
             hostTokenHash: hostTokenHash,
             status: RoomStatus.waiting,
             createdAt: DateTime.now().toUtc(),
@@ -326,10 +332,17 @@ abstract final class RoomService {
     ),
   );
 
+  /// Public facts about a room, for the "you're joining ..." screen before
+  /// someone has a token. The code is the invitation: this reveals nothing
+  /// that joinRoom with the same code would not.
+  static Future<RoomInfo> preview(Session session, String roomCode) async =>
+      toInfo(await Access.findRoom(session, roomCode));
+
   static RoomInfo toInfo(Room room) => RoomInfo(
     roomId: room.id!,
     roomCode: room.roomCode,
     roomName: room.roomName,
+    description: room.description,
     status: room.status,
     createdAt: room.createdAt,
     endedAt: room.endedAt,

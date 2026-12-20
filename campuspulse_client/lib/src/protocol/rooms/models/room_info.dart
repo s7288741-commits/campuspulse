@@ -20,6 +20,7 @@ abstract class RoomInfo
     required this.roomId,
     required this.roomCode,
     required this.roomName,
+    this.description,
     required this.status,
     required this.createdAt,
     this.endedAt,
@@ -29,6 +30,7 @@ abstract class RoomInfo
     required int roomId,
     required String roomCode,
     required String roomName,
+    String? description,
     required _imk08ol8.RoomStatus status,
     required DateTime createdAt,
     DateTime? endedAt,
@@ -39,6 +41,7 @@ abstract class RoomInfo
       roomId: jsonSerialization['roomId'] as int,
       roomCode: jsonSerialization['roomCode'] as String,
       roomName: jsonSerialization['roomName'] as String,
+      description: jsonSerialization['description'] as String?,
       status: _imk08ol8.RoomStatus.fromJson(
         (jsonSerialization['status'] as String),
       ),
@@ -57,6 +60,8 @@ abstract class RoomInfo
 
   String roomName;
 
+  String? description;
+
   _imk08ol8.RoomStatus status;
 
   DateTime createdAt;
@@ -70,6 +75,7 @@ abstract class RoomInfo
     int? roomId,
     String? roomCode,
     String? roomName,
+    String? description,
     _imk08ol8.RoomStatus? status,
     DateTime? createdAt,
     DateTime? endedAt = const _isc.$UndefinedDateTime(),
@@ -81,6 +87,7 @@ abstract class RoomInfo
       'roomId': roomId,
       'roomCode': roomCode,
       'roomName': roomName,
+      if (description != null) 'description': description,
       'status': status.toJson(),
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
@@ -94,6 +101,7 @@ abstract class RoomInfo
       'roomId': roomId,
       'roomCode': roomCode,
       'roomName': roomName,
+      if (description != null) 'description': description,
       'status': status.toJson(),
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
@@ -106,11 +114,14 @@ abstract class RoomInfo
   }
 }
 
+class _Undefined {}
+
 class _RoomInfoImpl extends RoomInfo {
   _RoomInfoImpl({
     required int roomId,
     required String roomCode,
     required String roomName,
+    String? description,
     required _imk08ol8.RoomStatus status,
     required DateTime createdAt,
     DateTime? endedAt,
@@ -118,6 +129,7 @@ class _RoomInfoImpl extends RoomInfo {
          roomId: roomId,
          roomCode: roomCode,
          roomName: roomName,
+         description: description,
          status: status,
          createdAt: createdAt,
          endedAt: endedAt,
@@ -131,6 +143,7 @@ class _RoomInfoImpl extends RoomInfo {
     int? roomId,
     String? roomCode,
     String? roomName,
+    Object? description = _Undefined,
     _imk08ol8.RoomStatus? status,
     DateTime? createdAt,
     DateTime? endedAt = const _isc.$UndefinedDateTime(),
@@ -139,6 +152,7 @@ class _RoomInfoImpl extends RoomInfo {
       roomId: roomId ?? this.roomId,
       roomCode: roomCode ?? this.roomCode,
       roomName: roomName ?? this.roomName,
+      description: description is String? ? description : this.description,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       endedAt: endedAt is _isc.UndefinedSentinel ? this.endedAt : endedAt,

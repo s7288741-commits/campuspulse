@@ -45,15 +45,23 @@ zero-width characters and text-direction overrides (`invalidInput`).
 
 ## room endpoint
 
-### `createRoom(String roomName) → RoomCreated` ✅
+### `createRoom(String roomName, {String? description}) → RoomCreated` ✅
 | | |
 |---|---|
 | Auth | none |
-| Input | `roomName`: 1–60 characters after trimming |
+| Input | `roomName`: 1–60 characters after trimming; optional `description`: up to 140 characters (blank → none) |
 | Returns | `hostToken`, `state: RoomState` (`viewerRole = host`) |
 | Errors | `invalidInput` |
 | DB | inserts `room` (status `waiting`) |
 | QR | encode `state.room.roomCode` (6 chars, A–Z/2–9, no 0/O/1/I) |
+
+### `previewRoom(String roomCode) → RoomInfo` ✅
+| | |
+|---|---|
+| Auth | none (the room code is the invitation) |
+| Purpose | show the room's name before the participant picks a nickname; does not join |
+| Returns | `RoomInfo` only: no tokens, no participants, no polls, no questions |
+| Errors | `invalidInput`, `roomNotFound` (an ended room is returned with `status = ended`) |
 
 ### `joinRoom(String roomCode, String nickname) → JoinResult` ✅
 | | |
@@ -254,5 +262,5 @@ Stream: host and author get `questionChanged`; others get `questionChanged` if t
 - `PollTimerInfo { durationMs, endsAt?, pausedRemainingMs?, serverNow }`
 - `QuestionInfo { questionId, authorParticipantId, authorNickname, text, status: QuestionStatus, pinned, upvotes, createdAt, viewerUpvoted? }`
 - `PollOptionInfo { optionId, optionText, displayOrder }` (sorted by `displayOrder`)
-- `RoomInfo { roomId, roomCode, roomName, status: RoomStatus(waiting|live|ended), createdAt, endedAt? }`
+- `RoomInfo { roomId, roomCode, roomName, description?, status: RoomStatus(waiting|live|ended), createdAt, endedAt? }`
 - `ParticipantInfo { participantId, nickname, joinedAt }` (ordered by join time)

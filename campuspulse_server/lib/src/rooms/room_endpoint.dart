@@ -14,9 +14,22 @@ class RoomEndpoint extends Endpoint {
   /// No credential needed. Returns the room and a **host token**, the only
   /// proof of being the host: store it on the host device.
   ///
-  /// Errors: `invalidInput` (name empty or over 60 characters).
-  Future<RoomCreated> createRoom(Session session, String roomName) =>
-      RoomService.create(session, roomName);
+  /// [description] is optional (up to 140 characters).
+  ///
+  /// Errors: `invalidInput` (name empty or over 60 characters, description
+  /// over 140, hidden characters).
+  Future<RoomCreated> createRoom(
+    Session session,
+    String roomName, {
+    String? description,
+  }) => RoomService.create(session, roomName, description: description);
+
+  /// Public facts about a room (name, status) for the join screen, before
+  /// joining. No credential needed: the code is the invitation.
+  ///
+  /// Errors: `invalidInput` (code format), `roomNotFound`.
+  Future<RoomInfo> previewRoom(Session session, String roomCode) =>
+      RoomService.preview(session, roomCode);
 
   /// Joins a room as a participant. The room code acts as the invitation.
   ///

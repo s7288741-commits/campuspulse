@@ -542,6 +542,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'description': _is.ParameterDescription(
+              name: 'description',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -551,6 +556,26 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['room'] as _idkvzxf4.RoomEndpoint).createRoom(
                     session,
                     params['roomName'],
+                    description: params['description'],
+                  ),
+        ),
+        'previewRoom': _is.MethodConnector(
+          name: 'previewRoom',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['room'] as _idkvzxf4.RoomEndpoint).previewRoom(
+                    session,
+                    params['roomCode'],
                   ),
         ),
         'joinRoom': _is.MethodConnector(

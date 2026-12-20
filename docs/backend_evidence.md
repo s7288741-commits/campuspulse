@@ -518,3 +518,17 @@ unpinned, Bob's list is empty. Bob's stream: `snapshot > questionChanged ×3 > q
 ### Not built (deliberate)
 Leaderboard and session analytics from the handoff: not built on the server (the brief excludes complex
 analytics). The frontend keeps them as local, clearly labelled features.
+
+## Phase 5c (server part) — room preview and description ✅
+
+The frontend shows the room's name before a participant picks a nickname, and lets the host add a short
+description. Two small server additions support that:
+
+- `previewRoom(roomCode) → RoomInfo`: public room fields only. No token is needed and none is returned.
+- `createRoom(roomName, {description})`: optional, up to 140 characters, blank → none, same unsafe-character rules.
+- Migration `20261220132652753` adds one nullable column: `ALTER TABLE "room" ADD COLUMN "description" text;`.
+
+| Check | Result |
+|---|---|
+| `room_preview_test.dart` (5): description optional/trimmed/returned; too long or unsafe refused; preview JSON has exactly `roomId, roomCode, roomName, description, status, createdAt`; unknown/malformed code; ended room shows `ended` | ✅ pass |
+| **Total `dart test`** | ✅ **206/206 passed**; `dart format`: 0 changed; `dart analyze`: no issues |

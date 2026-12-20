@@ -34,6 +34,13 @@ abstract final class Validate {
   static String question(String raw) =>
       _text(raw, field: 'Question', maxLength: questionMaxLength);
 
+  /// Optional room description: null or blank means none; else up to 140
+  /// characters after trimming and collapsing whitespace.
+  static String? roomDescription(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    return _text(raw, field: 'Description', maxLength: 140);
+  }
+
   /// Audience question: trims and collapses whitespace; 8-200 characters.
   static String questionText(String raw) {
     final value = _text(raw, field: 'Question', maxLength: 200);

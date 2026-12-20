@@ -21,6 +21,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.id,
     required this.roomCode,
     required this.roomName,
+    this.description,
     required this.hostTokenHash,
     required this.status,
     required this.createdAt,
@@ -31,6 +32,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? id,
     required String roomCode,
     required String roomName,
+    String? description,
     required String hostTokenHash,
     required _imk08ol8.RoomStatus status,
     required DateTime createdAt,
@@ -42,6 +44,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
       id: jsonSerialization['id'] as int?,
       roomCode: jsonSerialization['roomCode'] as String,
       roomName: jsonSerialization['roomName'] as String,
+      description: jsonSerialization['description'] as String?,
       hostTokenHash: jsonSerialization['hostTokenHash'] as String,
       status: _imk08ol8.RoomStatus.fromJson(
         (jsonSerialization['status'] as String),
@@ -67,6 +70,9 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   String roomName;
 
+  /// Optional, up to 140 characters.
+  String? description;
+
   /// SHA-256 (hex) of the host token. The token itself is never stored.
   String hostTokenHash;
 
@@ -86,6 +92,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? id,
     String? roomCode,
     String? roomName,
+    String? description,
     String? hostTokenHash,
     _imk08ol8.RoomStatus? status,
     DateTime? createdAt,
@@ -98,6 +105,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (id != null) 'id': id,
       'roomCode': roomCode,
       'roomName': roomName,
+      if (description != null) 'description': description,
       'hostTokenHash': hostTokenHash,
       'status': status.toJson(),
       'createdAt': createdAt.toJson(),
@@ -145,6 +153,7 @@ class _RoomImpl extends Room {
     int? id,
     required String roomCode,
     required String roomName,
+    String? description,
     required String hostTokenHash,
     required _imk08ol8.RoomStatus status,
     required DateTime createdAt,
@@ -153,6 +162,7 @@ class _RoomImpl extends Room {
          id: id,
          roomCode: roomCode,
          roomName: roomName,
+         description: description,
          hostTokenHash: hostTokenHash,
          status: status,
          createdAt: createdAt,
@@ -167,6 +177,7 @@ class _RoomImpl extends Room {
     Object? id = _Undefined,
     String? roomCode,
     String? roomName,
+    Object? description = _Undefined,
     String? hostTokenHash,
     _imk08ol8.RoomStatus? status,
     DateTime? createdAt,
@@ -176,6 +187,7 @@ class _RoomImpl extends Room {
       id: id is int? ? id : this.id,
       roomCode: roomCode ?? this.roomCode,
       roomName: roomName ?? this.roomName,
+      description: description is String? ? description : this.description,
       hostTokenHash: hostTokenHash ?? this.hostTokenHash,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
@@ -194,6 +206,11 @@ class RoomUpdateTable extends _is.UpdateTable<RoomTable> {
 
   _is.ColumnValue<String, String> roomName(String value) => _is.ColumnValue(
     table.roomName,
+    value,
+  );
+
+  _is.ColumnValue<String, String> description(String? value) => _is.ColumnValue(
+    table.description,
     value,
   );
 
@@ -234,6 +251,10 @@ class RoomTable extends _is.Table<int?> {
       'roomName',
       this,
     );
+    description = _is.ColumnString(
+      'description',
+      this,
+    );
     hostTokenHash = _is.ColumnString(
       'hostTokenHash',
       this,
@@ -260,6 +281,9 @@ class RoomTable extends _is.Table<int?> {
 
   late final _is.ColumnString roomName;
 
+  /// Optional, up to 140 characters.
+  late final _is.ColumnString description;
+
   /// SHA-256 (hex) of the host token. The token itself is never stored.
   late final _is.ColumnString hostTokenHash;
 
@@ -274,6 +298,7 @@ class RoomTable extends _is.Table<int?> {
     id,
     roomCode,
     roomName,
+    description,
     hostTokenHash,
     status,
     createdAt,

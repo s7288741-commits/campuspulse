@@ -33,6 +33,8 @@ import 'package:campuspulse_server/src/generated/rooms/models/join_result.dart'
     as _i69jek9o;
 import 'package:campuspulse_server/src/generated/rooms/models/room_created.dart'
     as _id22aiya;
+import 'package:campuspulse_server/src/generated/rooms/models/room_info.dart'
+    as _i83mg0zb;
 import 'package:campuspulse_server/src/generated/rooms/models/room_state.dart'
     as _iotfzeuf;
 import 'package:campuspulse_server/src/generated/votes/models/vote_receipt.dart'
@@ -782,8 +784,9 @@ class _RoomEndpoint {
 
   _ida.Future<_id22aiya.RoomCreated> createRoom(
     _ist.TestSessionBuilder sessionBuilder,
-    String roomName,
-  ) async {
+    String roomName, {
+    String? description,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -795,7 +798,10 @@ class _RoomEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'room',
           methodName: 'createRoom',
-          parameters: _ist.testObjectToJson({'roomName': roomName}),
+          parameters: _ist.testObjectToJson({
+            'roomName': roomName,
+            'description': description,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -804,6 +810,37 @@ class _RoomEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_id22aiya.RoomCreated>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i83mg0zb.RoomInfo> previewRoom(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'room',
+            method: 'previewRoom',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'room',
+          methodName: 'previewRoom',
+          parameters: _ist.testObjectToJson({'roomCode': roomCode}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i83mg0zb.RoomInfo>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

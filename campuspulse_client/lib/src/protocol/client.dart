@@ -27,6 +27,8 @@ import 'package:campuspulse_client/src/protocol/rooms/models/join_result.dart'
     as _icvnpqia;
 import 'package:campuspulse_client/src/protocol/rooms/models/room_created.dart'
     as _iisujq0u;
+import 'package:campuspulse_client/src/protocol/rooms/models/room_info.dart'
+    as _ixs2s59c;
 import 'package:campuspulse_client/src/protocol/rooms/models/room_state.dart'
     as _ir4z6bl1;
 import 'package:campuspulse_client/src/protocol/votes/models/vote_receipt.dart'
@@ -359,12 +361,31 @@ class EndpointRoom extends _isc.EndpointRef {
   /// No credential needed. Returns the room and a **host token**, the only
   /// proof of being the host: store it on the host device.
   ///
-  /// Errors: `invalidInput` (name empty or over 60 characters).
-  _ida.Future<_iisujq0u.RoomCreated> createRoom(String roomName) =>
-      caller.callServerEndpoint<_iisujq0u.RoomCreated>(
+  /// [description] is optional (up to 140 characters).
+  ///
+  /// Errors: `invalidInput` (name empty or over 60 characters, description
+  /// over 140, hidden characters).
+  _ida.Future<_iisujq0u.RoomCreated> createRoom(
+    String roomName, {
+    String? description,
+  }) => caller.callServerEndpoint<_iisujq0u.RoomCreated>(
+    'room',
+    'createRoom',
+    {
+      'roomName': roomName,
+      'description': description,
+    },
+  );
+
+  /// Public facts about a room (name, status) for the join screen, before
+  /// joining. No credential needed: the code is the invitation.
+  ///
+  /// Errors: `invalidInput` (code format), `roomNotFound`.
+  _ida.Future<_ixs2s59c.RoomInfo> previewRoom(String roomCode) =>
+      caller.callServerEndpoint<_ixs2s59c.RoomInfo>(
         'room',
-        'createRoom',
-        {'roomName': roomName},
+        'previewRoom',
+        {'roomCode': roomCode},
       );
 
   /// Joins a room as a participant. The room code acts as the invitation.

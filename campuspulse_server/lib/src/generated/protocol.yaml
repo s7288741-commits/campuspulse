@@ -17,6 +17,7 @@ qa:
   - moderateQuestion:
 room:
   - createRoom:
+  - previewRoom:
   - joinRoom:
   - getRoomState:
   - endRoom:

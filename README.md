@@ -55,7 +55,7 @@ dart test
 | 4. Results, streaming, end room (`revealResults`, `endRoom`, `streamRoom`) | ✅ done (105 tests passing in total) |
 | 5a. Poll timers, `launchPoll`, `endPoll` | ✅ done |
 | 5b. Q&A (`submitQuestion`, `listQuestions`, `upvoteQuestion`, `moderateQuestion`) | ✅ done (201 tests passing in total) |
-| 5c. Connect the Flutter frontend | planned |
+| 5c. Connect the Flutter frontend (server part: `previewRoom`, room description) | server part done (206 tests); frontend in progress |
 | 6. Serverpod Cloud deployment | planned |
 
 See [`docs/api_contract.md`](docs/api_contract.md) for the endpoint contract and
