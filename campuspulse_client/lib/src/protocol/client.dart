@@ -15,6 +15,10 @@ import 'package:campuspulse_client/src/protocol/greetings/greeting.dart'
     as _ibpc0vme;
 import 'package:campuspulse_client/src/protocol/polls/models/poll_info.dart'
     as _ie79a0zp;
+import 'package:campuspulse_client/src/protocol/realtime/models/room_event.dart'
+    as _ifzntme6;
+import 'package:campuspulse_client/src/protocol/results/models/poll_results.dart'
+    as _i7fxvpef;
 import 'package:campuspulse_client/src/protocol/rooms/models/join_result.dart'
     as _icvnpqia;
 import 'package:campuspulse_client/src/protocol/rooms/models/room_created.dart'
@@ -119,6 +123,29 @@ class EndpointPoll extends _isc.EndpointRef {
       'optionId': optionId,
     },
   );
+
+  /// Host reveals the results of the active poll. Voting closes at once:
+  /// votes still in progress are counted, later ones get `pollNotActive`.
+  ///
+  /// Returns final per-option counts and percentages (one decimal place,
+  /// always summing to exactly 100.0 when there is at least one vote).
+  ///
+  /// Errors: `roomNotFound`, `roomEnded`, `pollNotFound` (not in this room),
+  /// `invalidPollTransition` (poll is not active), `unauthorized`,
+  /// `forbidden`.
+  _ida.Future<_i7fxvpef.PollResults> revealResults(
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) => caller.callServerEndpoint<_i7fxvpef.PollResults>(
+    'poll',
+    'revealResults',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'pollId': pollId,
+    },
+  );
 }
 
 /// Room lifecycle. Called from Flutter as `client.room.<method>(...)`.
@@ -179,6 +206,51 @@ class EndpointRoom extends _isc.EndpointRef {
       'token': token,
     },
   );
+
+  /// Host ends the room. Any active poll is closed and revealed; no further
+  /// joins, polls or votes are accepted. Calling it again is harmless.
+  ///
+  /// Returns the final room state (host view).
+  ///
+  /// Errors: `roomNotFound`, `unauthorized`, `forbidden`.
+  _ida.Future<_ir4z6bl1.RoomState> endRoom(
+    String roomCode,
+    String hostToken,
+  ) => caller.callServerEndpoint<_ir4z6bl1.RoomState>(
+    'room',
+    'endRoom',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+    },
+  );
+
+  /// Live updates for a room, for the host or a participant.
+  ///
+  /// The first event is always a `snapshot` with the full state; after that,
+  /// events arrive as things change. Participants never receive draft polls
+  /// or per-option counts before reveal. The stream closes after
+  /// `roomEnded`. On reconnect, just call this again: the new snapshot
+  /// replaces whatever was missed.
+  ///
+  /// Errors (before any event): `invalidInput`, `roomNotFound`,
+  /// `unauthorized`.
+  _ida.Stream<_ifzntme6.RoomEvent> streamRoom(
+    String roomCode,
+    String token,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ifzntme6.RoomEvent>,
+        _ifzntme6.RoomEvent
+      >(
+        'room',
+        'streamRoom',
+        {
+          'roomCode': roomCode,
+          'token': token,
+        },
+        {},
+      );
 }
 
 class Client extends _isc.ServerpodClientShared {

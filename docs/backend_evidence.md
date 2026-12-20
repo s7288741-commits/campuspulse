@@ -278,3 +278,106 @@ Verified stable over 5 consecutive runs. No product data was ever lost.
 - **Why `FOR SHARE` on the room:** votes don't block each other, but reveal and end-room will lock
   `FOR UPDATE`, so no vote can slip in "during" a reveal.
 - **Why IDs can't be abused:** poll and option ids are checked against the room the *token* belongs to.
+
+---
+
+## Phase 4 — Results, real-time streaming, end room ✅
+
+### Source files
+| File | Purpose |
+|---|---|
+| `lib/src/results/percentages.dart` | percentages with one decimal that always add up to exactly 100.0 (largest-remainder method, integer maths) |
+| `lib/src/results/results_service.dart` | per-option counts from **one grouped SQL query** on `vote` (a single consistent snapshot) |
+| `lib/src/realtime/room_events.dart` | one channel per room (`room:<id>`, chosen by the server); publish after commit; publishing can never fail a saved request |
+| `lib/src/polls/poll_service.dart` | `reveal` (room `FOR UPDATE`), events for create (host only) and start |
+| `lib/src/votes/vote_service.dart` | after commit: total for participants, total + per-option counts for the host |
+| `lib/src/rooms/room_service.dart` | `end` (idempotent, reveals the active poll), `stream`, results visibility in `RoomState` |
+| `lib/src/realtime/models/*` | `RoomEvent`, `RoomEventType`, `RoomBroadcast` (**server only**: holds the host and participant versions of an event) |
+
+No migration in this phase: results are computed from existing tables.
+
+### How each rule is enforced
+| Rule | Where |
+|---|---|
+| Participants never see per-option counts before reveal | `RoomState.currentPollResults` is null for them; vote events carry `results` only in the host version |
+| Draft polls stay private to the host | `pollCreated` is posted as host-only (`publicEvent` is null) |
+| Reveal is final | reveal locks the room `FOR UPDATE`; votes hold `FOR SHARE`, so in-progress votes finish first and later votes see `revealed` and get `pollNotActive` |
+| Only the right room's events | the channel name comes from the room id behind the caller's token, never from the client |
+| The stream is authenticated first | `Access.member` runs before subscribing; a bad token gets an error and zero events |
+| Nothing missed between snapshot and live events | the stream subscribes to the channel **before** reading the snapshot |
+| No event for something that did not happen | events are posted only after the transaction commits |
+
+### A real bug found and fixed in this phase (honest record)
+The stream test file took **1 min 41 s**. Timing each test showed ~6 s per stream that the test cancelled.
+Investigation (temporary timing prints in the sandbox copy of Serverpod, removed afterwards and verified
+identical to upstream):
+- Serverpod cancels an endpoint stream, waits up to **6 s** for it to stop, then forces it (`_closeTimeout`).
+- Our generator waited for live events with `await for`. A Dart `async*` generator only notices a cancel at a
+  `yield`, so after a client disconnected it kept waiting for the room's next event. Called directly, the cancel
+  took **29.7 s** (until the test timed out); through the endpoint, **6.0 s** (Serverpod's forced close).
+- **Fix:** forward live events with `yield*`, which passes the cancel straight to the channel subscription.
+  After the fix, cancel took **1 ms** directly and **2 ms** through the endpoint, and the stream file ran in **3 s**.
+- Regression test added: "a client that disconnects is released at once". With the old code it fails
+  (6.0 s against a 2 s limit, mutation S1 below).
+
+A wrong claim in my own code comment was also corrected: under a burst of votes, two `voteCountChanged`
+events can arrive out of order, so the last event is not guaranteed to be the highest. The API contract now
+tells the app to keep the highest `totalVotes` per poll (votes are never removed); reveal, snapshot and
+`getRoomState` are always exact.
+
+### Tests executed (all run, output observed)
+| Suite | Result |
+|---|---|
+| Percentages unit tests (6), including 2,000 random cases: one decimal, within 0.1 of the true share, sum exactly 100.0 | ✅ pass |
+| Reveal / end room / visibility tests (16), including a real-concurrency race test | ✅ pass |
+| Stream tests (15) | ✅ pass, file runs in 3 s |
+| Race-sensitive files (results, vote, poll) | ✅ pass, **5 consecutive runs** |
+| **Total `dart test`** | ✅ **105/105 passed**; `dart analyze`: no issues (server, client, Flutter app) |
+
+**Concurrency: reveal racing with votes** (no shared test transaction, real separate transactions):
+12 participants vote while the host reveals, 10 rounds. Every round: accepted + rejected = 12, the votes
+saved in PostgreSQL = the votes accepted, and **the revealed total = the votes saved**.
+
+### Mutation checks (each bug put back on purpose; script asserts the change applied exactly once and restores the file)
+| Deliberate bug | Result |
+|---|---|
+| R1 reveal takes a shared lock instead of `FOR UPDATE` | ✅ caught, **3 of 3 runs** (9 votes saved, revealed total lower) |
+| R2 participants receive the host version of every event | ✅ caught (2 tests) |
+| R3 per-option results visible to participants before reveal | ✅ caught (results and stream tests) |
+| R4 plain rounding instead of largest remainder | ✅ caught (thirds give 99.9) |
+| R5 vote event sends per-option counts to participants | ✅ caught |
+| R6 endRoom leaves the active poll open | ✅ caught |
+| R7 an event posted before the vote is validated | ✅ caught |
+| S1 `await for` instead of `yield*` in the stream | ✅ caught (cancel took 6.0 s) |
+
+### Live check (real server, generated client, real HTTP + WebSocket)
+Run with the same generated `campuspulse_client` package the Flutter app uses (temporary script, not committed).
+11/11 checks passed:
+| Step | Observed |
+|---|---|
+| Host and Ada open streams | both start with `snapshot` |
+| Stream with a wrong token | `unauthorized`, zero events |
+| Ada votes twice | second vote `alreadyVoted` |
+| Ada's stream before reveal | no `pollCreated`, vote totals only, no per-option counts |
+| Host's stream before reveal | live counts `2, 0, 0` |
+| Reveal | Library 2 (100.0%), Cafe 0 (0.0%), Lab 0 (0.0%); Ada received identical results |
+| End room | both streams got `roomEnded` and closed |
+| Host stream order | snapshot > pollCreated > pollStarted > voteCountChanged ×2 > resultsRevealed > roomEnded |
+| Ada stream order | snapshot > pollStarted > voteCountChanged ×2 > resultsRevealed > roomEnded |
+| Tokens or token hashes in any streamed event | 0 |
+| Tokens or hashes in the server log | 0 (the only error lines are the two deliberate rejections, showing code and message only) |
+
+### Known limitations (deliberate, documented)
+- Messages are delivered inside one server process. Running **several** server instances would need Redis
+  so that events reach streams on other instances. To be decided for deployment (Phase 6).
+- `voteCountChanged` is a fast hint, not the source of truth (see the ordering note above). PostgreSQL is.
+
+### What to explain to judges
+- **Snapshot first, then events:** subscribe, then read the database, so a reconnecting phone never misses
+  anything and always starts from exact data.
+- **One event, two versions:** the server builds the host version and the participant version together, and
+  each stream forwards only its own. Participants never receive data they are not allowed to see.
+- **Reveal is a hard line:** the row lock means a vote is either counted in the revealed results or rejected,
+  never lost or added afterwards. The race test and mutation R1 prove it.
+- **We measured instead of guessing:** the slow-test investigation found a real disconnect bug, fixed it,
+  and locked it in with a regression test.

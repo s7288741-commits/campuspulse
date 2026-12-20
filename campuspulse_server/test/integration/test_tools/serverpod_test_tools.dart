@@ -17,6 +17,10 @@ import 'package:campuspulse_server/src/generated/greetings/greeting.dart'
     as _i7yspddz;
 import 'package:campuspulse_server/src/generated/polls/models/poll_info.dart'
     as _iiirsmi1;
+import 'package:campuspulse_server/src/generated/realtime/models/room_event.dart'
+    as _ivjyplr2;
+import 'package:campuspulse_server/src/generated/results/models/poll_results.dart'
+    as _ie93xqhi;
 import 'package:campuspulse_server/src/generated/rooms/models/join_result.dart'
     as _i69jek9o;
 import 'package:campuspulse_server/src/generated/rooms/models/room_created.dart'
@@ -355,6 +359,43 @@ class _PollEndpoint {
       }
     });
   }
+
+  _ida.Future<_ie93xqhi.PollResults> revealResults(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'revealResults',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'revealResults',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'pollId': pollId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ie93xqhi.PollResults>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 }
 
 class _RoomEndpoint {
@@ -466,5 +507,76 @@ class _RoomEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+
+  _ida.Future<_iotfzeuf.RoomState> endRoom(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'room',
+            method: 'endRoom',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'room',
+          methodName: 'endRoom',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iotfzeuf.RoomState>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_ivjyplr2.RoomEvent> streamRoom(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String token,
+  ) {
+    var _localTestStreamManager = _ist.TestStreamManager<_ivjyplr2.RoomEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'room',
+              method: 'streamRoom',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'room',
+              methodName: 'streamRoom',
+              arguments: {
+                'roomCode': roomCode,
+                'token': token,
+              },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 }

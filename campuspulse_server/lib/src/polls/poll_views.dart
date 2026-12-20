@@ -32,6 +32,17 @@ abstract final class PollViews {
     return [for (final p in polls) toInfo(p, byPoll[p.id!] ?? const [])];
   }
 
+  /// One poll with its options, or null if it does not exist.
+  static Future<PollInfo?> byId(Session session, int pollId) async {
+    final poll = await Poll.db.findById(session, pollId);
+    if (poll == null) return null;
+    final options = await PollOption.db.find(
+      session,
+      where: (t) => t.pollId.equals(pollId),
+    );
+    return toInfo(poll, options);
+  }
+
   /// The poll everyone should see: the active one, else the most recently
   /// revealed one, else null. Drafts are never returned.
   static PollInfo? current(List<PollInfo> polls) {

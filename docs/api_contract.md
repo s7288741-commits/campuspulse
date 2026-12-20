@@ -57,7 +57,7 @@ Anything else (network down, server bug) arrives as a generic client exception: 
 | Returns | `participantToken`, `participantId`, `state: RoomState` (`viewerRole = participant`) |
 | Errors | `invalidInput`, `roomNotFound`, `roomEnded`, `nicknameTaken` |
 | DB | inserts `participant` |
-| Stream | will emit `participantJoined` (Phase 4) |
+| Stream | everyone gets `participantJoined { participant, participantCount }` |
 
 ### `getRoomState(String roomCode, String token) → RoomState` ✅
 | | |
@@ -67,7 +67,41 @@ Anything else (network down, server bug) arrives as a generic client exception: 
 | Errors | `invalidInput`, `roomNotFound`, `unauthorized` |
 | Use | app start, reconnect, late join, after any missed stream event |
 
-### `streamRoom`, `endRoom`: *planned, Phase 4*
+### `endRoom(String roomCode, String hostToken) → RoomState` ✅
+| | |
+|---|---|
+| Auth | host of this room |
+| Returns | final `RoomState` (host view) |
+| Effect | an active poll is closed and revealed; room → `ended`; after that, join / createPoll / startPoll / submitVote / revealResults all give `roomEnded`. Members can still read the room |
+| Repeat | calling it again is harmless: same state, original `endedAt`, no second event |
+| Errors | `roomNotFound`, `unauthorized`, `forbidden` |
+| Stream | everyone gets `roomEnded { room }`, then every stream of the room closes |
+
+### `streamRoom(String roomCode, String token) → Stream<RoomEvent>` ✅
+| | |
+|---|---|
+| Auth | host token **or** participant token *of this room*; checked before any event is sent |
+| Errors | delivered as a stream error before any event: `invalidInput`, `roomNotFound`, `unauthorized` |
+| First event | always `snapshot { state: RoomState }`, the same data as `getRoomState` |
+| Then | live events (table below), already filtered for the caller's role |
+| End | closes after `roomEnded`; a stream opened on an ended room sends the snapshot and closes |
+| Reconnect | just call `streamRoom` again: the new snapshot replaces anything missed |
+
+| Event (`RoomEvent.type`) | Who receives it | Fields set |
+|---|---|---|
+| `snapshot` | the caller | `state` |
+| `participantJoined` | everyone | `participant`, `participantCount` |
+| `pollCreated` | **host only** | `poll`, `pollId` |
+| `pollStarted` | everyone | `poll`, `pollId`, `totalVotes` (0) |
+| `voteCountChanged` | everyone | `pollId`, `totalVotes`; **host only** also `results` |
+| `resultsRevealed` | everyone | `poll`, `pollId`, `totalVotes`, `results` |
+| `roomEnded` | everyone | `room` |
+
+Every event also has `roomId`. Events never contain tokens or who voted for what.
+
+**Client rule for `voteCountChanged`:** during a burst of votes two events can arrive out of order
+(e.g. 5 then 4). Votes are never removed, so keep the event with the **highest `totalVotes`** for that
+poll and ignore lower ones. `resultsRevealed`, `snapshot` and `getRoomState` are always exact.
 
 ## poll endpoint
 
@@ -82,6 +116,7 @@ Lifecycle: `draft → active → revealed` (one way). At most **one active poll 
 | Errors | `invalidInput`, `roomNotFound`, `roomEnded`, `unauthorized`, `forbidden` |
 | DB | inserts `poll` + its `poll_option` rows in one transaction |
 | Visibility | drafts are shown to the host only (`RoomState.polls`) |
+| Stream | host only: `pollCreated { poll }` |
 
 ### `startPoll(String roomCode, String hostToken, int pollId) → PollInfo` ✅
 | | |
@@ -90,7 +125,7 @@ Lifecycle: `draft → active → revealed` (one way). At most **one active poll 
 | Returns | `PollInfo` with `status = active` |
 | Errors | `pollNotFound` (not in this room), `invalidPollTransition` (not a draft / another poll active), `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden` |
 | DB | poll → `active`; room `waiting → live` |
-| Stream | will emit `pollStarted` (Phase 4) |
+| Stream | everyone gets `pollStarted { poll, totalVotes: 0 }` |
 
 ### `submitVote(String roomCode, String participantToken, int pollId, int optionId) → VoteReceipt` ✅
 | | |
@@ -100,19 +135,31 @@ Lifecycle: `draft → active → revealed` (one way). At most **one active poll 
 | Errors | `unauthorized`, `forbidden`, `roomNotFound`, `roomEnded`, `pollNotFound` (not in this room), `pollNotActive` (draft or revealed), `invalidOption` (option of another poll), `alreadyVoted` |
 | DB | inserts one `vote`; PostgreSQL enforces one vote per participant per poll |
 | Note | `totalVotes` is a snapshot at the moment of voting; use `RoomState.currentPollTotalVotes` or the stream for the live number |
-| Stream | will emit a vote-count update (Phase 4) |
+| Stream | `voteCountChanged`: participants get `{ pollId, totalVotes }`; the host also gets `results` (live per-option counts). A rejected vote emits nothing |
 | UI tip | on `alreadyVoted`, call `getRoomState` and show the vote from `viewerVoteOptionId` |
 
-### `revealResults`: *planned, Phase 4*
-Agreed rules: before reveal, participants see only the total vote count; reveal closes voting.
+### `revealResults(String roomCode, String hostToken, int pollId) → PollResults` ✅
+| | |
+|---|---|
+| Auth | host of this room |
+| Returns | final `PollResults`, counted from the `vote` table |
+| Effect | poll `active → revealed`; **voting closes**: votes already in progress are counted, later ones get `pollNotActive` |
+| Errors | `pollNotFound` (not in this room), `invalidPollTransition` (not active, e.g. draft or already revealed), `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden` |
+| Stream | everyone gets `resultsRevealed` with the same results |
+| After | the host can start the next poll |
 
 
 ## Models
-- `RoomState { room, viewerRole, viewerParticipantId?, participants, currentPoll?, polls?, currentPollTotalVotes?, viewerVoteOptionId? }`
+- `RoomState { room, viewerRole, viewerParticipantId?, participants, currentPoll?, polls?, currentPollTotalVotes?, viewerVoteOptionId?, currentPollResults? }`
   - `currentPoll`: the active poll, else the most recently revealed one, else null. Never a draft.
   - `polls`: host only (null for participants): every poll, oldest first, drafts included.
   - `currentPollTotalVotes`: votes in `currentPoll` (null if no current poll).
   - `viewerVoteOptionId`: the caller's own vote in `currentPoll`; null if not voted, or for the host.
+  - `currentPollResults`: host: always (live counts); participants: only once `currentPoll` is revealed, otherwise null.
+- `PollResults { pollId, totalVotes, options: List<OptionResult> }`
+- `OptionResult { optionId, optionText, displayOrder, votes, percentage }` (display order; `percentage` has one decimal and
+  the options always add up to exactly 100.0 when there is at least one vote, all 0.0 when there are none)
+- `RoomEvent { type: RoomEventType, roomId, state?, participant?, participantCount?, poll?, pollId?, totalVotes?, results?, room? }`
 - `PollInfo { pollId, question, status: PollStatus(draft|active|revealed), options: List<PollOptionInfo>, createdAt, startedAt?, revealedAt? }`
 - `PollOptionInfo { optionId, optionText, displayOrder }` (sorted by `displayOrder`)
 - `RoomInfo { roomId, roomCode, roomName, status: RoomStatus(waiting|live|ended), createdAt, endedAt? }`
