@@ -46,11 +46,11 @@ sessionLogs:
 # persistentEnabled: true
 # consoleLogFormat: json # Defaults to "json", options are "text" or "json"
 
-#futureCall:
-#  enabled: true # Defaults to true, set to false to disable scheduling and running future calls
-#  executionEnabled: true # Defaults to true
-#  concurrencyLimit: 1 # Defaults to 1, a negative or null value removes the limit
-#  scanInterval: 5000 # Unit in milliseconds, defaults to 5000
+# CampusPulse: poll timers close through future calls. Checking every second
+# (instead of every 5 s) makes the "time's up" event reach devices promptly.
+# Votes do not depend on this: each vote checks the end time itself.
+futureCall:
+  scanInterval: 1000 # Unit in milliseconds, defaults to 5000
 
 # Recommended when serving web clients: keeps auth tokens in httpOnly
 # cookies. Without this, web tokens live in JavaScript-readable storage,

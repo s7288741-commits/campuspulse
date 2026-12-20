@@ -81,22 +81,124 @@ class EndpointPoll extends _isc.EndpointRef {
   );
 
   /// Host starts a draft poll: it becomes `active` and the room `live`.
-  /// Only one poll per room can be active at a time.
+  /// One poll runs at a time: a poll that is still running is closed first
+  /// (`pollClosed` is sent for it).
   ///
-  /// Errors: `roomNotFound`, `roomEnded`, `pollNotFound` (not in this room),
-  /// `invalidPollTransition` (not a draft, or another poll is active),
-  /// `unauthorized`, `forbidden`.
+  /// [durationSeconds] (10-3600) adds a timer that starts now; leave it out
+  /// for an untimed poll.
+  ///
+  /// Errors: `invalidInput` (duration), `roomNotFound`, `roomEnded`,
+  /// `pollNotFound` (not in this room), `invalidPollTransition` (not a
+  /// draft), `unauthorized`, `forbidden`.
   _ida.Future<_ie79a0zp.PollInfo> startPoll(
     String roomCode,
     String hostToken,
-    int pollId,
-  ) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    int pollId, {
+    int? durationSeconds,
+  }) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
     'poll',
     'startPoll',
     {
       'roomCode': roomCode,
       'hostToken': hostToken,
       'pollId': pollId,
+      'durationSeconds': durationSeconds,
+    },
+  );
+
+  /// Host creates and starts a poll in one step (createPoll + startPoll in
+  /// one transaction). Same input rules and errors as those two.
+  _ida.Future<_ie79a0zp.PollInfo> launchPoll(
+    String roomCode,
+    String hostToken,
+    String question,
+    List<String> options, {
+    int? durationSeconds,
+  }) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    'poll',
+    'launchPoll',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'question': question,
+      'options': options,
+      'durationSeconds': durationSeconds,
+    },
+  );
+
+  /// Host stops voting without revealing: `active` -> `closed`. Results stay
+  /// hidden from participants until [revealResults]. Calling it again on a
+  /// closed poll just returns it.
+  ///
+  /// Errors: `roomNotFound`, `roomEnded`, `pollNotFound`,
+  /// `invalidPollTransition` (draft or revealed), `unauthorized`, `forbidden`.
+  _ida.Future<_ie79a0zp.PollInfo> endPoll(
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    'poll',
+    'endPoll',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'pollId': pollId,
+    },
+  );
+
+  /// Host pauses the running timer; votes get `votingPaused` until resumed.
+  ///
+  /// Errors: `invalidPollTransition` (not running, no timer, already
+  /// paused), plus the usual room and credential errors.
+  _ida.Future<_ie79a0zp.PollInfo> pauseTimer(
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    'poll',
+    'pauseTimer',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'pollId': pollId,
+    },
+  );
+
+  /// Host resumes a paused timer with the time that was left.
+  ///
+  /// Errors: `invalidPollTransition` (not paused), plus the usual errors.
+  _ida.Future<_ie79a0zp.PollInfo> resumeTimer(
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    'poll',
+    'resumeTimer',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'pollId': pollId,
+    },
+  );
+
+  /// Host adds a timer (10-3600 seconds, starting now) to a running poll
+  /// that has none.
+  ///
+  /// Errors: `invalidInput`, `invalidPollTransition` (not running or already
+  /// timed), plus the usual errors.
+  _ida.Future<_ie79a0zp.PollInfo> startTimer(
+    String roomCode,
+    String hostToken,
+    int pollId,
+    int durationSeconds,
+  ) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    'poll',
+    'startTimer',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'pollId': pollId,
+      'durationSeconds': durationSeconds,
     },
   );
 
@@ -106,8 +208,10 @@ class EndpointPoll extends _isc.EndpointRef {
   /// counts stay hidden until the host reveals results).
   ///
   /// Errors: `unauthorized`, `forbidden` (host token), `roomNotFound`,
-  /// `roomEnded`, `pollNotFound` (not in this room), `pollNotActive`,
-  /// `invalidOption` (option of another poll), `alreadyVoted`.
+  /// `roomEnded`, `pollNotFound` (not in this room), `pollNotActive`
+  /// (draft), `votingClosed` (closed, timer ran out, or revealed),
+  /// `votingPaused`, `invalidOption` (option of another poll),
+  /// `alreadyVoted`.
   _ida.Future<_iy9kuwdm.VoteReceipt> submitVote(
     String roomCode,
     String participantToken,
@@ -124,14 +228,15 @@ class EndpointPoll extends _isc.EndpointRef {
     },
   );
 
-  /// Host reveals the results of the active poll. Voting closes at once:
-  /// votes still in progress are counted, later ones get `pollNotActive`.
+  /// Host reveals the results of an active or closed poll. Voting ends at
+  /// once: votes still in progress are counted, later ones get
+  /// `votingClosed`.
   ///
   /// Returns final per-option counts and percentages (one decimal place,
   /// always summing to exactly 100.0 when there is at least one vote).
   ///
   /// Errors: `roomNotFound`, `roomEnded`, `pollNotFound` (not in this room),
-  /// `invalidPollTransition` (poll is not active), `unauthorized`,
+  /// `invalidPollTransition` (draft or already revealed), `unauthorized`,
   /// `forbidden`.
   _ida.Future<_i7fxvpef.PollResults> revealResults(
     String roomCode,

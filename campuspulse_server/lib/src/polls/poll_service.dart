@@ -3,12 +3,19 @@ import 'package:serverpod/serverpod.dart';
 import '../common/errors.dart';
 import '../common/room_access.dart';
 import '../common/validation.dart';
+import '../generated/future_calls.dart';
 import '../generated/protocol.dart';
 import '../realtime/room_events.dart';
 import '../results/results_service.dart';
+import 'poll_timing.dart';
 import 'poll_views.dart';
 
 /// Poll business logic. Endpoints stay thin and call into here.
+///
+/// Locking: every poll state change locks the room row FOR UPDATE, and every
+/// vote locks it FOR SHARE. So a vote never runs at the same time as a
+/// start, close, pause or reveal in its room: it sees the state before or
+/// after, never half of it.
 abstract final class PollService {
   /// Host creates a poll in `draft` state with its options.
   static Future<PollInfo> create(
@@ -28,28 +35,12 @@ abstract final class PollService {
       // never added to a room that is ending at the same moment.
       final current = await _lockRoom(session, room.id!, tx, LockMode.forShare);
       _ensureNotEnded(current);
-
-      final poll = await Poll.db.insertRow(
+      final (poll, rows) = await _insertDraft(
         session,
-        Poll(
-          roomId: current.id!,
-          question: cleanQuestion,
-          status: PollStatus.draft,
-          createdAt: DateTime.now().toUtc(),
-        ),
-        transaction: tx,
-      );
-      final rows = await PollOption.db.insert(
-        session,
-        [
-          for (var i = 0; i < cleanOptions.length; i++)
-            PollOption(
-              pollId: poll.id!,
-              optionText: cleanOptions[i],
-              displayOrder: i,
-            ),
-        ],
-        transaction: tx,
+        tx,
+        current.id!,
+        cleanQuestion,
+        cleanOptions,
       );
       return PollViews.toInfo(poll, rows);
     });
@@ -71,18 +62,20 @@ abstract final class PollService {
   }
 
   /// Host starts a draft poll: draft -> active. The room becomes `live`.
+  /// A poll that is still running is closed first (one poll at a time).
   static Future<PollInfo> start(
     Session session,
     String roomCode,
     String hostToken,
-    int pollId,
-  ) async {
+    int pollId, {
+    int? durationSeconds,
+  }) async {
     final room = await Access.host(session, roomCode, hostToken);
+    final durationMs = PollTiming.durationMs(durationSeconds);
 
-    final started = await session.db.transaction((tx) async {
-      // FOR UPDATE on the room row: two startPoll calls for the same room run
-      // one after the other, so the "no other active poll" check below
-      // cannot be passed by both (a double-tap cannot create two active polls).
+    final outcome = await session.db.transaction((tx) async {
+      // FOR UPDATE on the room row: two starts for the same room run one
+      // after the other, so there is never more than one active poll.
       final current = await _lockRoom(
         session,
         room.id!,
@@ -90,67 +83,167 @@ abstract final class PollService {
         LockMode.forUpdate,
       );
       _ensureNotEnded(current);
-
       final poll = await _pollInRoom(session, pollId, current.id!, tx);
-      if (poll.status != PollStatus.draft) {
-        throw cpError(
-          CampusPulseErrorCode.invalidPollTransition,
-          'Only a draft poll can be started; this poll is ${poll.status.name}.',
-        );
-      }
-      final alreadyActive = await Poll.db.findFirstRow(
-        session,
-        where: (t) =>
-            t.roomId.equals(current.id!) & t.status.equals(PollStatus.active),
-        transaction: tx,
-      );
-      if (alreadyActive != null) {
-        throw cpError(
-          CampusPulseErrorCode.invalidPollTransition,
-          'Another poll is already active. Reveal its results first.',
-        );
-      }
-
-      final started = await Poll.db.updateRow(
-        session,
-        poll.copyWith(
-          status: PollStatus.active,
-          startedAt: DateTime.now().toUtc(),
-        ),
-        transaction: tx,
-      );
-      if (current.status == RoomStatus.waiting) {
-        await Room.db.updateRow(
-          session,
-          current.copyWith(status: RoomStatus.live),
-          transaction: tx,
-        );
-      }
-      final options = await PollOption.db.find(
-        session,
-        where: (t) => t.pollId.equals(started.id!),
-        transaction: tx,
-      );
-      return PollViews.toInfo(started, options);
+      return _startInTx(session, tx, current, poll, durationMs);
     });
 
-    await RoomEvents.announce(
-      session,
-      room.id!,
-      () async => RoomEvents.toEveryone(
-        RoomEvent(
-          type: RoomEventType.pollStarted,
-          roomId: room.id!,
-          poll: started,
-          pollId: started.pollId,
-          totalVotes: 0,
-        ),
-      ),
-    );
-    return started;
+    await _afterStart(session, room.id!, outcome);
+    return outcome.started;
   }
 
-  /// Host reveals results: active -> revealed. Voting closes at that moment.
+  /// Host creates and starts a poll in one step (one transaction: if any
+  /// part fails, nothing is saved). A running poll is closed first.
+  static Future<PollInfo> launch(
+    Session session,
+    String roomCode,
+    String hostToken,
+    String question,
+    List<String> options, {
+    int? durationSeconds,
+  }) async {
+    final room = await Access.host(session, roomCode, hostToken);
+    final cleanQuestion = Validate.question(question);
+    final cleanOptions = Validate.options(options);
+    final durationMs = PollTiming.durationMs(durationSeconds);
+
+    final outcome = await session.db.transaction((tx) async {
+      final current = await _lockRoom(
+        session,
+        room.id!,
+        tx,
+        LockMode.forUpdate,
+      );
+      _ensureNotEnded(current);
+      final (poll, _) = await _insertDraft(
+        session,
+        tx,
+        current.id!,
+        cleanQuestion,
+        cleanOptions,
+      );
+      return _startInTx(session, tx, current, poll, durationMs);
+    });
+
+    await _afterStart(session, room.id!, outcome);
+    return outcome.started;
+  }
+
+  /// Host stops voting without revealing: active -> closed. Calling it on a
+  /// poll that is already closed (or whose timer just ran out) returns it.
+  static Future<PollInfo> end(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) async {
+    final room = await Access.host(session, roomCode, hostToken);
+
+    final (PollInfo info, bool changed) = await session.db.transaction((
+      tx,
+    ) async {
+      final current = await _lockRoom(
+        session,
+        room.id!,
+        tx,
+        LockMode.forUpdate,
+      );
+      _ensureNotEnded(current);
+      final poll = await _pollInRoom(session, pollId, current.id!, tx);
+      final now = _now();
+
+      if (poll.status == PollStatus.closed) {
+        return (await _info(session, poll, tx, now), false);
+      }
+      if (PollTiming.isExpired(poll, now)) {
+        final closed = await Poll.db.updateRow(
+          session,
+          PollTiming.closeExpired(poll),
+          transaction: tx,
+        );
+        return (await _info(session, closed, tx, now), true);
+      }
+      if (poll.status != PollStatus.active) {
+        throw _transition('Only an active poll can be closed', poll);
+      }
+      final closed = await Poll.db.updateRow(
+        session,
+        poll.copyWith(status: PollStatus.closed, closedAt: now),
+        transaction: tx,
+      );
+      return (await _info(session, closed, tx, now), true);
+    });
+
+    if (changed) await _announceClosed(session, room.id!, info);
+    await _cancelExpiry(session, pollId);
+    return info;
+  }
+
+  /// Host pauses the timer of an active poll. Voting pauses with it.
+  static Future<PollInfo> pauseTimer(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) async {
+    final info = await _changeTimer(session, roomCode, hostToken, pollId, (
+      poll,
+      now,
+    ) {
+      if (!PollTiming.hasTimer(poll)) {
+        throw _transition('This poll has no timer to pause', poll);
+      }
+      if (PollTiming.isPaused(poll)) {
+        throw _transition('The timer is already paused', poll);
+      }
+      return PollTiming.pause(poll, now);
+    });
+    await _cancelExpiry(session, pollId);
+    return info;
+  }
+
+  /// Host resumes a paused timer from where it stopped.
+  static Future<PollInfo> resumeTimer(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) async {
+    final info = await _changeTimer(session, roomCode, hostToken, pollId, (
+      poll,
+      now,
+    ) {
+      if (!PollTiming.isPaused(poll)) {
+        throw _transition('The timer is not paused', poll);
+      }
+      return PollTiming.resume(poll, now);
+    });
+    await _scheduleExpiry(session, info);
+    return info;
+  }
+
+  /// Host adds a timer to an active poll that was started without one.
+  static Future<PollInfo> startTimer(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+    int durationSeconds,
+  ) async {
+    final durationMs = PollTiming.durationMs(durationSeconds)!;
+    final info = await _changeTimer(session, roomCode, hostToken, pollId, (
+      poll,
+      now,
+    ) {
+      if (PollTiming.hasTimer(poll)) {
+        throw _transition('This poll already has a timer', poll);
+      }
+      return PollTiming.start(poll, durationMs, now);
+    });
+    await _scheduleExpiry(session, info);
+    return info;
+  }
+
+  /// Host reveals results: active or closed -> revealed. Voting is over.
   ///
   /// The room row is locked FOR UPDATE. Votes hold FOR SHARE on the same row,
   /// so the reveal waits for votes in progress to commit, and any vote that
@@ -175,27 +268,25 @@ abstract final class PollService {
           _ensureNotEnded(current);
 
           final poll = await _pollInRoom(session, pollId, current.id!, tx);
-          if (poll.status != PollStatus.active) {
-            throw cpError(
-              CampusPulseErrorCode.invalidPollTransition,
-              'Only an active poll can be revealed; this poll is '
-              '${poll.status.name}.',
+          if (poll.status != PollStatus.active &&
+              poll.status != PollStatus.closed) {
+            throw _transition(
+              'Only an active or closed poll can be revealed',
+              poll,
             );
           }
+          final now = _now();
           final updated = await Poll.db.updateRow(
             session,
             poll.copyWith(
               status: PollStatus.revealed,
-              revealedAt: DateTime.now().toUtc(),
+              revealedAt: now,
+              // A poll revealed straight from active closes at the same time.
+              closedAt: poll.closedAt ?? _closedAtOnReveal(poll, now),
             ),
             transaction: tx,
           );
-          final options = await PollOption.db.find(
-            session,
-            where: (t) => t.pollId.equals(updated.id!),
-            transaction: tx,
-          );
-          final info = PollViews.toInfo(updated, options);
+          final info = await _info(session, updated, tx, now);
           return (
             info,
             await ResultsService.forPoll(session, info, transaction: tx),
@@ -216,8 +307,280 @@ abstract final class PollService {
         ),
       ),
     );
+    await _cancelExpiry(session, pollId);
     return results;
   }
+
+  /// Run by [PollExpiryCall] when a timer should have ended. Closes the poll
+  /// if, by the row's own data, its time is up; otherwise does nothing.
+  static Future<void> closeIfExpired(Session session, int pollId) async {
+    final poll = await Poll.db.findById(session, pollId);
+    if (poll == null) return;
+
+    final closed = await session.db.transaction((tx) async {
+      await _lockRoom(session, poll.roomId, tx, LockMode.forUpdate);
+      // Re-read under the lock: the host may have paused or ended it.
+      final fresh = await Poll.db.findById(session, pollId, transaction: tx);
+      if (fresh == null || !PollTiming.isExpired(fresh, _now())) return null;
+      final row = await Poll.db.updateRow(
+        session,
+        PollTiming.closeExpired(fresh),
+        transaction: tx,
+      );
+      return _info(session, row, tx, _now());
+    });
+
+    if (closed != null) await _announceClosed(session, poll.roomId, closed);
+  }
+
+  // ----------------------------------------------------------- internals --
+
+  static DateTime _now() => DateTime.now().toUtc();
+
+  /// A poll revealed while active stops at the reveal, or at its timer's
+  /// end if that came first.
+  static DateTime _closedAtOnReveal(Poll poll, DateTime now) =>
+      PollTiming.isExpired(poll, now) ? poll.timerEndsAt! : now;
+
+  static Future<(Poll, List<PollOption>)> _insertDraft(
+    Session session,
+    Transaction tx,
+    int roomId,
+    String question,
+    List<String> options,
+  ) async {
+    final poll = await Poll.db.insertRow(
+      session,
+      Poll(
+        roomId: roomId,
+        question: question,
+        status: PollStatus.draft,
+        createdAt: _now(),
+      ),
+      transaction: tx,
+    );
+    final rows = await PollOption.db.insert(
+      session,
+      [
+        for (var i = 0; i < options.length; i++)
+          PollOption(pollId: poll.id!, optionText: options[i], displayOrder: i),
+      ],
+      transaction: tx,
+    );
+    return (poll, rows);
+  }
+
+  /// Inside the room's FOR UPDATE lock: closes the running poll (if any),
+  /// then starts [poll].
+  static Future<_StartOutcome> _startInTx(
+    Session session,
+    Transaction tx,
+    Room room,
+    Poll poll,
+    int? durationMs,
+  ) async {
+    if (poll.status != PollStatus.draft) {
+      throw _transition('Only a draft poll can be started', poll);
+    }
+    final now = _now();
+
+    PollInfo? closedPrevious;
+    final running = await Poll.db.findFirstRow(
+      session,
+      where: (t) =>
+          t.roomId.equals(room.id!) & t.status.equals(PollStatus.active),
+      transaction: tx,
+    );
+    if (running != null) {
+      final closed = await Poll.db.updateRow(
+        session,
+        PollTiming.isExpired(running, now)
+            ? PollTiming.closeExpired(running)
+            : running.copyWith(status: PollStatus.closed, closedAt: now),
+        transaction: tx,
+      );
+      closedPrevious = await _info(session, closed, tx, now);
+    }
+
+    final eligible = await Participant.db.count(
+      session,
+      where: (t) => t.roomId.equals(room.id!),
+      transaction: tx,
+    );
+    var started = poll.copyWith(
+      status: PollStatus.active,
+      startedAt: now,
+      eligibleCount: eligible,
+    );
+    if (durationMs != null) {
+      started = PollTiming.start(started, durationMs, now);
+    }
+    started = await Poll.db.updateRow(session, started, transaction: tx);
+
+    if (room.status == RoomStatus.waiting) {
+      await Room.db.updateRow(
+        session,
+        room.copyWith(status: RoomStatus.live),
+        transaction: tx,
+      );
+    }
+    return _StartOutcome(
+      await _info(session, started, tx, now),
+      closedPrevious,
+    );
+  }
+
+  /// After commit: tell the room, and schedule the timer's end.
+  static Future<void> _afterStart(
+    Session session,
+    int roomId,
+    _StartOutcome outcome,
+  ) async {
+    final previous = outcome.closedPrevious;
+    if (previous != null) {
+      await _announceClosed(session, roomId, previous);
+      await _cancelExpiry(session, previous.pollId);
+    }
+    final started = outcome.started;
+    await RoomEvents.announce(
+      session,
+      roomId,
+      () async => RoomEvents.toEveryone(
+        RoomEvent(
+          type: RoomEventType.pollStarted,
+          roomId: roomId,
+          poll: started,
+          pollId: started.pollId,
+          totalVotes: 0,
+        ),
+      ),
+    );
+    await _scheduleExpiry(session, started);
+  }
+
+  /// Shared shape of pause / resume / add timer: lock, check the poll is
+  /// running, apply [change], save, announce `pollTimerChanged`.
+  static Future<PollInfo> _changeTimer(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+    Poll Function(Poll poll, DateTime now) change,
+  ) async {
+    final room = await Access.host(session, roomCode, hostToken);
+
+    final info = await session.db.transaction((tx) async {
+      final current = await _lockRoom(
+        session,
+        room.id!,
+        tx,
+        LockMode.forUpdate,
+      );
+      _ensureNotEnded(current);
+      final poll = await _pollInRoom(session, pollId, current.id!, tx);
+      final now = _now();
+      if (poll.status != PollStatus.active || PollTiming.isExpired(poll, now)) {
+        throw cpError(
+          CampusPulseErrorCode.invalidPollTransition,
+          'The timer can only be changed while the poll is running.',
+        );
+      }
+      final updated = await Poll.db.updateRow(
+        session,
+        change(poll, now),
+        transaction: tx,
+      );
+      return _info(session, updated, tx, now);
+    });
+
+    await RoomEvents.announce(
+      session,
+      room.id!,
+      () async => RoomEvents.toEveryone(
+        RoomEvent(
+          type: RoomEventType.pollTimerChanged,
+          roomId: room.id!,
+          poll: info,
+          pollId: info.pollId,
+        ),
+      ),
+    );
+    return info;
+  }
+
+  static Future<void> _announceClosed(
+    Session session,
+    int roomId,
+    PollInfo poll,
+  ) => RoomEvents.announce(
+    session,
+    roomId,
+    () async => RoomEvents.toEveryone(
+      RoomEvent(
+        type: RoomEventType.pollClosed,
+        roomId: roomId,
+        poll: poll,
+        pollId: poll.pollId,
+      ),
+    ),
+  );
+
+  static String _expiryId(int pollId) => 'poll-expiry-$pollId';
+
+  /// Schedules the close for a running timer. Never fails the request: if
+  /// scheduling fails, votes are still refused after the end time (each vote
+  /// checks it) and clients still show the poll as closed (see PollViews).
+  static Future<void> _scheduleExpiry(Session session, PollInfo poll) async {
+    final endsAt = poll.timer?.endsAt;
+    if (endsAt == null) return;
+    try {
+      await session.serverpod.futureCalls
+          .callAtTime(endsAt, identifier: _expiryId(poll.pollId))
+          .pollExpiryCall
+          .closeIfExpired(poll.pollId);
+    } catch (e, stackTrace) {
+      session.log(
+        'Could not schedule the timer end of poll ${poll.pollId}.',
+        level: LogLevel.error,
+        exception: e,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  /// Removes a scheduled close that is no longer needed. Never fails the
+  /// request: a stale call would find nothing to do anyway.
+  static Future<void> _cancelExpiry(Session session, int pollId) async {
+    try {
+      await session.serverpod.futureCalls.cancel(_expiryId(pollId));
+    } catch (e, stackTrace) {
+      session.log(
+        'Could not cancel the scheduled timer end of poll $pollId.',
+        level: LogLevel.warning,
+        exception: e,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  static Future<PollInfo> _info(
+    Session session,
+    Poll poll,
+    Transaction tx,
+    DateTime now,
+  ) async {
+    final options = await PollOption.db.find(
+      session,
+      where: (t) => t.pollId.equals(poll.id!),
+      transaction: tx,
+    );
+    return PollViews.toInfo(poll, options, now: now);
+  }
+
+  static CampusPulseException _transition(String what, Poll poll) => cpError(
+    CampusPulseErrorCode.invalidPollTransition,
+    '$what; this poll is ${poll.status.name}.',
+  );
 
   /// Re-reads the room inside the transaction with a row lock. Status checks
   /// must use this fresh row, not the one read before the transaction.
@@ -266,4 +629,10 @@ abstract final class PollService {
     }
     return poll;
   }
+}
+
+class _StartOutcome {
+  _StartOutcome(this.started, this.closedPrevious);
+  final PollInfo started;
+  final PollInfo? closedPrevious;
 }

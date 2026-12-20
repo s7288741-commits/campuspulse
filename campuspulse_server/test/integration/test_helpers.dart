@@ -31,3 +31,17 @@ Future<void> setPollStatus(
     row!.copyWith(status: status, revealedAt: revealedAt),
   );
 }
+
+/// Makes a running poll timer end [ago] in the past, as if that much time
+/// had passed. Lets tests check expiry without waiting.
+Future<void> expireTimer(
+  Session session,
+  int pollId, {
+  Duration ago = const Duration(seconds: 1),
+}) async {
+  final row = await Poll.db.findById(session, pollId);
+  await Poll.db.updateRow(
+    session,
+    row!.copyWith(timerEndsAt: DateTime.now().toUtc().subtract(ago)),
+  );
+}

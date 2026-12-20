@@ -15,12 +15,15 @@ import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'common/models/campuspulse_error_code.dart' as _isxfh98o;
 import 'common/models/campuspulse_exception.dart' as _ixk2ka0r;
+import 'future_calls_generated_models/poll_expiry_call_close_if_expired_model.dart'
+    as _iz91kxxh;
 import 'greetings/greeting.dart' as _izw8z7ou;
 import 'polls/models/poll.dart' as _ic18ofem;
 import 'polls/models/poll_info.dart' as _idv3xllk;
 import 'polls/models/poll_option.dart' as _itz0qray;
 import 'polls/models/poll_option_info.dart' as _ii6w7w6h;
 import 'polls/models/poll_status.dart' as _ib1a8t1s;
+import 'polls/models/poll_timer_info.dart' as _i2vlwxoj;
 import 'realtime/models/room_broadcast.dart' as _iidrd8yd;
 import 'realtime/models/room_event.dart' as _ig9ar6jm;
 import 'realtime/models/room_event_type.dart' as _imce465r;
@@ -45,6 +48,7 @@ export 'polls/models/poll_info.dart';
 export 'polls/models/poll_option.dart';
 export 'polls/models/poll_option_info.dart';
 export 'polls/models/poll_status.dart';
+export 'polls/models/poll_timer_info.dart';
 export 'realtime/models/room_broadcast.dart';
 export 'realtime/models/room_event.dart';
 export 'realtime/models/room_event_type.dart';
@@ -77,12 +81,14 @@ class Protocol extends _is.DatabaseSerializationManager
         types: const [
           _is.getType<_isxfh98o.CampusPulseErrorCode>,
           _is.getType<_ixk2ka0r.CampusPulseException>,
+          _is.getType<_iz91kxxh.PollExpiryCallCloseIfExpiredModel>,
           _is.getType<_izw8z7ou.Greeting>,
           _is.getType<_ic18ofem.Poll>,
           _is.getType<_idv3xllk.PollInfo>,
           _is.getType<_itz0qray.PollOption>,
           _is.getType<_ii6w7w6h.PollOptionInfo>,
           _is.getType<_ib1a8t1s.PollStatus>,
+          _is.getType<_i2vlwxoj.PollTimerInfo>,
           _is.getType<_iidrd8yd.RoomBroadcast>,
           _is.getType<_ig9ar6jm.RoomEvent>,
           _is.getType<_imce465r.RoomEventType>,
@@ -101,12 +107,14 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i6vc5j5w.VoteReceipt>,
           _is.getType<_isxfh98o.CampusPulseErrorCode?>,
           _is.getType<_ixk2ka0r.CampusPulseException?>,
+          _is.getType<_iz91kxxh.PollExpiryCallCloseIfExpiredModel?>,
           _is.getType<_izw8z7ou.Greeting?>,
           _is.getType<_ic18ofem.Poll?>,
           _is.getType<_idv3xllk.PollInfo?>,
           _is.getType<_itz0qray.PollOption?>,
           _is.getType<_ii6w7w6h.PollOptionInfo?>,
           _is.getType<_ib1a8t1s.PollStatus?>,
+          _is.getType<_i2vlwxoj.PollTimerInfo?>,
           _is.getType<_iidrd8yd.RoomBroadcast?>,
           _is.getType<_ig9ar6jm.RoomEvent?>,
           _is.getType<_imce465r.RoomEventType?>,
@@ -134,12 +142,14 @@ class Protocol extends _is.DatabaseSerializationManager
         classNames: const [
           'CampusPulseErrorCode',
           'CampusPulseException',
+          'PollExpiryCallCloseIfExpiredModel',
           'Greeting',
           'Poll',
           'PollInfo',
           'PollOption',
           'PollOptionInfo',
           'PollStatus',
+          'PollTimerInfo',
           'RoomBroadcast',
           'RoomEvent',
           'RoomEventType',
@@ -293,10 +303,41 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
+          name: 'closedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
           name: 'revealedAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
           dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'eligibleCount',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
+        ),
+        _isp.ColumnDefinition(
+          name: 'timerDurationMs',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'timerEndsAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'timerPausedRemainingMs',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
         ),
       ],
       foreignKeys: [
@@ -605,6 +646,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ixk2ka0r.CampusPulseException) {
       return _ixk2ka0r.CampusPulseException.fromJson(data) as T;
     }
+    if (t == _iz91kxxh.PollExpiryCallCloseIfExpiredModel) {
+      return _iz91kxxh.PollExpiryCallCloseIfExpiredModel.fromJson(data) as T;
+    }
     if (t == _izw8z7ou.Greeting) {
       return _izw8z7ou.Greeting.fromJson(data) as T;
     }
@@ -622,6 +666,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ib1a8t1s.PollStatus) {
       return _ib1a8t1s.PollStatus.fromJson(data) as T;
+    }
+    if (t == _i2vlwxoj.PollTimerInfo) {
+      return _i2vlwxoj.PollTimerInfo.fromJson(data) as T;
     }
     if (t == _iidrd8yd.RoomBroadcast) {
       return _iidrd8yd.RoomBroadcast.fromJson(data) as T;
@@ -683,6 +730,12 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == _is.getType<_iz91kxxh.PollExpiryCallCloseIfExpiredModel?>()) {
+      return (data != null
+              ? _iz91kxxh.PollExpiryCallCloseIfExpiredModel.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _is.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
     }
@@ -701,6 +754,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ib1a8t1s.PollStatus?>()) {
       return (data != null ? _ib1a8t1s.PollStatus.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i2vlwxoj.PollTimerInfo?>()) {
+      return (data != null ? _i2vlwxoj.PollTimerInfo.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_iidrd8yd.RoomBroadcast?>()) {
       return (data != null ? _iidrd8yd.RoomBroadcast.fromJson(data) : null)
@@ -805,12 +862,15 @@ class Protocol extends _is.DatabaseSerializationManager
     return switch (type) {
       _isxfh98o.CampusPulseErrorCode => 'CampusPulseErrorCode',
       _ixk2ka0r.CampusPulseException => 'CampusPulseException',
+      _iz91kxxh.PollExpiryCallCloseIfExpiredModel =>
+        'PollExpiryCallCloseIfExpiredModel',
       _izw8z7ou.Greeting => 'Greeting',
       _ic18ofem.Poll => 'Poll',
       _idv3xllk.PollInfo => 'PollInfo',
       _itz0qray.PollOption => 'PollOption',
       _ii6w7w6h.PollOptionInfo => 'PollOptionInfo',
       _ib1a8t1s.PollStatus => 'PollStatus',
+      _i2vlwxoj.PollTimerInfo => 'PollTimerInfo',
       _iidrd8yd.RoomBroadcast => 'RoomBroadcast',
       _ig9ar6jm.RoomEvent => 'RoomEvent',
       _imce465r.RoomEventType => 'RoomEventType',
@@ -845,6 +905,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CampusPulseErrorCode';
       case _ixk2ka0r.CampusPulseException():
         return 'CampusPulseException';
+      case _iz91kxxh.PollExpiryCallCloseIfExpiredModel():
+        return 'PollExpiryCallCloseIfExpiredModel';
       case _izw8z7ou.Greeting():
         return 'Greeting';
       case _ic18ofem.Poll():
@@ -857,6 +919,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PollOptionInfo';
       case _ib1a8t1s.PollStatus():
         return 'PollStatus';
+      case _i2vlwxoj.PollTimerInfo():
+        return 'PollTimerInfo';
       case _iidrd8yd.RoomBroadcast():
         return 'RoomBroadcast';
       case _ig9ar6jm.RoomEvent():
@@ -909,6 +973,11 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'CampusPulseException') {
       return deserialize<_ixk2ka0r.CampusPulseException>(data['data']);
     }
+    if (dataClassName == 'PollExpiryCallCloseIfExpiredModel') {
+      return deserialize<_iz91kxxh.PollExpiryCallCloseIfExpiredModel>(
+        data['data'],
+      );
+    }
     if (dataClassName == 'Greeting') {
       return deserialize<_izw8z7ou.Greeting>(data['data']);
     }
@@ -926,6 +995,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'PollStatus') {
       return deserialize<_ib1a8t1s.PollStatus>(data['data']);
+    }
+    if (dataClassName == 'PollTimerInfo') {
+      return deserialize<_i2vlwxoj.PollTimerInfo>(data['data']);
     }
     if (dataClassName == 'RoomBroadcast') {
       return deserialize<_iidrd8yd.RoomBroadcast>(data['data']);

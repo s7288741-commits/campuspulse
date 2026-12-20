@@ -3,8 +3,14 @@ class: PollInfo
 fields:
   pollId: int
   question: String
+  ### An active poll whose timer has run out is already shown as closed.
   status: PollStatus
   options: List<PollOptionInfo>
   createdAt: DateTime
   startedAt: DateTime?
+  closedAt: DateTime?
   revealedAt: DateTime?
+  ### Participants in the room when the poll started.
+  eligibleCount: int
+  ### Null for an untimed poll.
+  timer: PollTimerInfo?

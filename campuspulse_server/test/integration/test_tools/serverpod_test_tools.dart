@@ -13,6 +13,10 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'dart:io' as _idi;
+import 'package:campuspulse_server/src/generated/future_calls.dart'
+    as _iz14xp6v;
+import 'package:campuspulse_server/src/generated/future_calls_generated_models/poll_expiry_call_close_if_expired_model.dart'
+    as _i6ygqqxi;
 import 'package:campuspulse_server/src/generated/greetings/greeting.dart'
     as _i7yspddz;
 import 'package:campuspulse_server/src/generated/polls/models/poll_info.dart'
@@ -164,6 +168,8 @@ void withServerpod(
 }
 
 class TestEndpoints {
+  late final futureCalls = _FutureCalls();
+
   late final _GreetingEndpoint greeting;
 
   late final _PollEndpoint poll;
@@ -191,6 +197,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
   }
+}
+
+class _FutureCalls {
+  late final pollExpiryCall = _PollExpiryCallFutureCall();
 }
 
 class _GreetingEndpoint {
@@ -288,8 +298,9 @@ class _PollEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String roomCode,
     String hostToken,
-    int pollId,
-  ) async {
+    int pollId, {
+    int? durationSeconds,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -305,6 +316,198 @@ class _PollEndpoint {
             'roomCode': roomCode,
             'hostToken': hostToken,
             'pollId': pollId,
+            'durationSeconds': durationSeconds,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iiirsmi1.PollInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iiirsmi1.PollInfo> launchPoll(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    String question,
+    List<String> options, {
+    int? durationSeconds,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'launchPoll',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'launchPoll',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'question': question,
+            'options': options,
+            'durationSeconds': durationSeconds,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iiirsmi1.PollInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iiirsmi1.PollInfo> endPoll(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'endPoll',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'endPoll',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'pollId': pollId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iiirsmi1.PollInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iiirsmi1.PollInfo> pauseTimer(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'pauseTimer',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'pauseTimer',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'pollId': pollId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iiirsmi1.PollInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iiirsmi1.PollInfo> resumeTimer(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'resumeTimer',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'resumeTimer',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'pollId': pollId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iiirsmi1.PollInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iiirsmi1.PollInfo> startTimer(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    int pollId,
+    int durationSeconds,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'startTimer',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'startTimer',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'pollId': pollId,
+            'durationSeconds': durationSeconds,
           }),
           serializationManager: _serializationManager,
         );
@@ -578,5 +781,24 @@ class _RoomEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
+  }
+}
+
+class _PollExpiryCallFutureCall {
+  Future<void> closeIfExpired(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pollId,
+  ) async {
+    var object = _i6ygqqxi.PollExpiryCallCloseIfExpiredModel(pollId: pollId);
+    var _localUniqueSession =
+        (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild();
+    try {
+      await _iz14xp6v.PollExpiryCallCloseIfExpiredFutureCall().invoke(
+        _localUniqueSession,
+        object,
+      );
+    } finally {
+      await _localUniqueSession.close();
+    }
   }
 }

@@ -14,7 +14,13 @@ abstract final class Validate {
   static const maxOptions = 6;
 
   static final RegExp _whitespace = RegExp(r'\s+');
-  static final RegExp _controlChars = RegExp(r'[\u0000-\u001F\u007F]');
+
+  /// Control characters, zero-width characters and text-direction
+  /// overrides. They can hide text or make it display reversed (a nickname
+  /// that looks like someone else's), so they are refused everywhere.
+  static final RegExp _unsafeChars = RegExp(
+    r'[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]',
+  );
 
   /// Trims and collapses whitespace; 1-60 characters.
   static String roomName(String raw) =>
@@ -97,7 +103,7 @@ abstract final class Validate {
         '$field must be at most $maxLength characters.',
       );
     }
-    if (_controlChars.hasMatch(value)) {
+    if (_unsafeChars.hasMatch(value)) {
       throw cpError(
         CampusPulseErrorCode.invalidInput,
         '$field contains invalid characters.',

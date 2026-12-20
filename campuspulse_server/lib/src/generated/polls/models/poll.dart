@@ -23,8 +23,13 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.status,
     required this.createdAt,
     this.startedAt,
+    this.closedAt,
     this.revealedAt,
-  });
+    int? eligibleCount,
+    this.timerDurationMs,
+    this.timerEndsAt,
+    this.timerPausedRemainingMs,
+  }) : eligibleCount = eligibleCount ?? 0;
 
   factory Poll({
     int? id,
@@ -33,7 +38,12 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required _igde4y22.PollStatus status,
     required DateTime createdAt,
     DateTime? startedAt,
+    DateTime? closedAt,
     DateTime? revealedAt,
+    int? eligibleCount,
+    int? timerDurationMs,
+    DateTime? timerEndsAt,
+    int? timerPausedRemainingMs,
   }) = _PollImpl;
 
   factory Poll.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -50,9 +60,21 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
       startedAt: jsonSerialization['startedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['startedAt']),
+      closedAt: jsonSerialization['closedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['closedAt']),
       revealedAt: jsonSerialization['revealedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['revealedAt']),
+      eligibleCount: jsonSerialization['eligibleCount'] as int?,
+      timerDurationMs: jsonSerialization['timerDurationMs'] as int?,
+      timerEndsAt: jsonSerialization['timerEndsAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['timerEndsAt'],
+            ),
+      timerPausedRemainingMs:
+          jsonSerialization['timerPausedRemainingMs'] as int?,
     );
   }
 
@@ -74,7 +96,21 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   DateTime? startedAt;
 
+  /// When voting stopped without a reveal (host or timer).
+  DateTime? closedAt;
+
   DateTime? revealedAt;
+
+  /// Participants in the room when the poll started (for response rate).
+  int eligibleCount;
+
+  /// Timer, all null for an untimed poll. Running: endsAt set.
+  /// Paused: endsAt null and pausedRemainingMs set.
+  int? timerDurationMs;
+
+  DateTime? timerEndsAt;
+
+  int? timerPausedRemainingMs;
 
   @override
   _is.Table<int?> get table => t;
@@ -89,7 +125,12 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _igde4y22.PollStatus? status,
     DateTime? createdAt,
     DateTime? startedAt = const _is.$UndefinedDateTime(),
+    DateTime? closedAt = const _is.$UndefinedDateTime(),
     DateTime? revealedAt = const _is.$UndefinedDateTime(),
+    int? eligibleCount,
+    int? timerDurationMs,
+    DateTime? timerEndsAt = const _is.$UndefinedDateTime(),
+    int? timerPausedRemainingMs,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -101,7 +142,13 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'status': status.toJson(),
       'createdAt': createdAt.toJson(),
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
+      if (closedAt != null) 'closedAt': closedAt?.toJson(),
       if (revealedAt != null) 'revealedAt': revealedAt?.toJson(),
+      'eligibleCount': eligibleCount,
+      if (timerDurationMs != null) 'timerDurationMs': timerDurationMs,
+      if (timerEndsAt != null) 'timerEndsAt': timerEndsAt?.toJson(),
+      if (timerPausedRemainingMs != null)
+        'timerPausedRemainingMs': timerPausedRemainingMs,
     };
   }
 
@@ -148,7 +195,12 @@ class _PollImpl extends Poll {
     required _igde4y22.PollStatus status,
     required DateTime createdAt,
     DateTime? startedAt,
+    DateTime? closedAt,
     DateTime? revealedAt,
+    int? eligibleCount,
+    int? timerDurationMs,
+    DateTime? timerEndsAt,
+    int? timerPausedRemainingMs,
   }) : super._(
          id: id,
          roomId: roomId,
@@ -156,7 +208,12 @@ class _PollImpl extends Poll {
          status: status,
          createdAt: createdAt,
          startedAt: startedAt,
+         closedAt: closedAt,
          revealedAt: revealedAt,
+         eligibleCount: eligibleCount,
+         timerDurationMs: timerDurationMs,
+         timerEndsAt: timerEndsAt,
+         timerPausedRemainingMs: timerPausedRemainingMs,
        );
 
   /// Returns a shallow copy of this [Poll]
@@ -170,7 +227,12 @@ class _PollImpl extends Poll {
     _igde4y22.PollStatus? status,
     DateTime? createdAt,
     DateTime? startedAt = const _is.$UndefinedDateTime(),
+    DateTime? closedAt = const _is.$UndefinedDateTime(),
     DateTime? revealedAt = const _is.$UndefinedDateTime(),
+    int? eligibleCount,
+    Object? timerDurationMs = _Undefined,
+    DateTime? timerEndsAt = const _is.$UndefinedDateTime(),
+    Object? timerPausedRemainingMs = _Undefined,
   }) {
     return Poll(
       id: id is int? ? id : this.id,
@@ -181,9 +243,20 @@ class _PollImpl extends Poll {
       startedAt: startedAt is _is.UndefinedSentinel
           ? this.startedAt
           : startedAt,
+      closedAt: closedAt is _is.UndefinedSentinel ? this.closedAt : closedAt,
       revealedAt: revealedAt is _is.UndefinedSentinel
           ? this.revealedAt
           : revealedAt,
+      eligibleCount: eligibleCount ?? this.eligibleCount,
+      timerDurationMs: timerDurationMs is int?
+          ? timerDurationMs
+          : this.timerDurationMs,
+      timerEndsAt: timerEndsAt is _is.UndefinedSentinel
+          ? this.timerEndsAt
+          : timerEndsAt,
+      timerPausedRemainingMs: timerPausedRemainingMs is int?
+          ? timerPausedRemainingMs
+          : this.timerPausedRemainingMs,
     );
   }
 }
@@ -220,9 +293,37 @@ class PollUpdateTable extends _is.UpdateTable<PollTable> {
         value,
       );
 
+  _is.ColumnValue<DateTime, DateTime> closedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.closedAt,
+        value,
+      );
+
   _is.ColumnValue<DateTime, DateTime> revealedAt(DateTime? value) =>
       _is.ColumnValue(
         table.revealedAt,
+        value,
+      );
+
+  _is.ColumnValue<int, int> eligibleCount(int value) => _is.ColumnValue(
+    table.eligibleCount,
+    value,
+  );
+
+  _is.ColumnValue<int, int> timerDurationMs(int? value) => _is.ColumnValue(
+    table.timerDurationMs,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> timerEndsAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.timerEndsAt,
+        value,
+      );
+
+  _is.ColumnValue<int, int> timerPausedRemainingMs(int? value) =>
+      _is.ColumnValue(
+        table.timerPausedRemainingMs,
         value,
       );
 }
@@ -251,8 +352,29 @@ class PollTable extends _is.Table<int?> {
       'startedAt',
       this,
     );
+    closedAt = _is.ColumnDateTime(
+      'closedAt',
+      this,
+    );
     revealedAt = _is.ColumnDateTime(
       'revealedAt',
+      this,
+    );
+    eligibleCount = _is.ColumnInt(
+      'eligibleCount',
+      this,
+      hasDefault: true,
+    );
+    timerDurationMs = _is.ColumnInt(
+      'timerDurationMs',
+      this,
+    );
+    timerEndsAt = _is.ColumnDateTime(
+      'timerEndsAt',
+      this,
+    );
+    timerPausedRemainingMs = _is.ColumnInt(
+      'timerPausedRemainingMs',
       this,
     );
   }
@@ -270,7 +392,21 @@ class PollTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime startedAt;
 
+  /// When voting stopped without a reveal (host or timer).
+  late final _is.ColumnDateTime closedAt;
+
   late final _is.ColumnDateTime revealedAt;
+
+  /// Participants in the room when the poll started (for response rate).
+  late final _is.ColumnInt eligibleCount;
+
+  /// Timer, all null for an untimed poll. Running: endsAt set.
+  /// Paused: endsAt null and pausedRemainingMs set.
+  late final _is.ColumnInt timerDurationMs;
+
+  late final _is.ColumnDateTime timerEndsAt;
+
+  late final _is.ColumnInt timerPausedRemainingMs;
 
   @override
   List<_is.Column> get columns => [
@@ -280,7 +416,12 @@ class PollTable extends _is.Table<int?> {
     status,
     createdAt,
     startedAt,
+    closedAt,
     revealedAt,
+    eligibleCount,
+    timerDurationMs,
+    timerEndsAt,
+    timerPausedRemainingMs,
   ];
 }
 

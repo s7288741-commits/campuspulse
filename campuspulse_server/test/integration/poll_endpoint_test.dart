@@ -157,19 +157,29 @@ void main() {
         );
       });
 
-      test('cannot start a second poll while one is active', () async {
+      test('starting a second poll closes the running one', () async {
         final first = await draft('First?');
         final second = await draft('Second?');
         await poll.startPoll(sessionBuilder, code, hostToken, first.pollId);
-        await expectLater(
-          poll.startPoll(sessionBuilder, code, hostToken, second.pollId),
-          throwsCp(CampusPulseErrorCode.invalidPollTransition),
-        );
-        final row = await Poll.db.findById(
-          sessionBuilder.build(),
+        final started = await poll.startPoll(
+          sessionBuilder,
+          code,
+          hostToken,
           second.pollId,
         );
-        expect(row!.status, PollStatus.draft);
+        expect(started.status, PollStatus.active);
+
+        final s = sessionBuilder.build();
+        final firstRow = await Poll.db.findById(s, first.pollId);
+        expect(firstRow!.status, PollStatus.closed);
+        expect(firstRow.closedAt, isNotNull);
+        expect(firstRow.revealedAt, isNull, reason: 'closed, not revealed');
+        final active = await Poll.db.count(
+          s,
+          where: (t) =>
+              t.roomId.equals(roomId) & t.status.equals(PollStatus.active),
+        );
+        expect(active, 1);
       });
 
       test('a revealed poll cannot be started again', () async {
@@ -264,27 +274,23 @@ void main() {
       });
 
       test(
-        'after reveal, current poll is the most recently revealed one',
+        'with nothing running, current poll is the most recently started one',
         () async {
-          final session = sessionBuilder.build();
           final a = await draft('A?');
           final b = await draft('B?');
-          final now = DateTime.now().toUtc();
-          await setPollStatus(
-            session,
-            a.pollId,
-            PollStatus.revealed,
-            revealedAt: now.subtract(const Duration(minutes: 5)),
-          );
-          await setPollStatus(
-            session,
-            b.pollId,
-            PollStatus.revealed,
-            revealedAt: now,
-          );
+          await poll.startPoll(sessionBuilder, code, hostToken, a.pollId);
+          await poll.revealResults(sessionBuilder, code, hostToken, a.pollId);
+          await poll.startPoll(sessionBuilder, code, hostToken, b.pollId);
+          await poll.endPoll(sessionBuilder, code, hostToken, b.pollId);
 
           final view = await room.getRoomState(sessionBuilder, code, adaToken);
           expect(view.currentPoll!.pollId, b.pollId);
+          expect(view.currentPoll!.status, PollStatus.closed);
+          expect(
+            view.currentPollResults,
+            isNull,
+            reason: 'closed is not revealed: participants see no counts',
+          );
         },
       );
     });
@@ -339,13 +345,19 @@ void main() {
               attempt(p2.pollId),
             ]);
 
+            // Both succeed, one after the other: the second closes the first.
             expect(
               outcomes.whereType<PollInfo>().length,
-              1,
-              reason: 'round $round',
+              2,
+              reason: 'round $round: $outcomes',
             );
-            final failure = outcomes.whereType<CampusPulseException>().single;
-            expect(failure.code, CampusPulseErrorCode.invalidPollTransition);
+            final closed = await Poll.db.count(
+              sessionBuilder.build(),
+              where: (t) =>
+                  t.roomId.equals(created.state.room.roomId) &
+                  t.status.equals(PollStatus.closed),
+            );
+            expect(closed, 1, reason: 'round $round');
 
             final active = await Poll.db.count(
               sessionBuilder.build(),

@@ -1,0 +1,13 @@
+### Voting window of a poll. Remaining time on a device:
+###   offset = serverNow - deviceNowWhenReceived
+###   remaining = endsAt - (deviceNow + offset)
+### so every device shows the same countdown whatever its clock says.
+class: PollTimerInfo
+fields:
+  durationMs: int
+  ### Null while paused.
+  endsAt: DateTime?
+  ### Set only while paused.
+  pausedRemainingMs: int?
+  ### Server clock when this payload was built.
+  serverNow: DateTime

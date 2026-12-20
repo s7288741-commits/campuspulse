@@ -47,7 +47,13 @@ enum CampusPulseErrorCode implements _isc.SerializableModel {
   invalidOption,
 
   /// This participant has already voted in this poll.
-  alreadyVoted;
+  alreadyVoted,
+
+  /// Voting for this poll has stopped (closed, timer ran out, or revealed).
+  votingClosed,
+
+  /// The poll's timer is paused; votes are accepted again after resume.
+  votingPaused;
 
   static CampusPulseErrorCode fromJson(String name) {
     switch (name) {
@@ -73,6 +79,10 @@ enum CampusPulseErrorCode implements _isc.SerializableModel {
         return CampusPulseErrorCode.invalidOption;
       case 'alreadyVoted':
         return CampusPulseErrorCode.alreadyVoted;
+      case 'votingClosed':
+        return CampusPulseErrorCode.votingClosed;
+      case 'votingPaused':
+        return CampusPulseErrorCode.votingPaused;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "CampusPulseErrorCode"',

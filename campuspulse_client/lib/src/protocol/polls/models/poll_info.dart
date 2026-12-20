@@ -14,6 +14,7 @@ import 'package:campuspulse_client/src/protocol/protocol.dart' as _ios9a6x4;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../../polls/models/poll_option_info.dart' as _id298mjc;
 import '../../polls/models/poll_status.dart' as _igde4y22;
+import '../../polls/models/poll_timer_info.dart' as _i3gzh4dq;
 
 /// Public view of a poll with its options in display order.
 abstract class PollInfo
@@ -25,7 +26,10 @@ abstract class PollInfo
     required this.options,
     required this.createdAt,
     this.startedAt,
+    this.closedAt,
     this.revealedAt,
+    required this.eligibleCount,
+    this.timer,
   });
 
   factory PollInfo({
@@ -35,7 +39,10 @@ abstract class PollInfo
     required List<_id298mjc.PollOptionInfo> options,
     required DateTime createdAt,
     DateTime? startedAt,
+    DateTime? closedAt,
     DateTime? revealedAt,
+    required int eligibleCount,
+    _i3gzh4dq.PollTimerInfo? timer,
   }) = _PollInfoImpl;
 
   factory PollInfo.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,10 +61,19 @@ abstract class PollInfo
       startedAt: jsonSerialization['startedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['startedAt']),
+      closedAt: jsonSerialization['closedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['closedAt']),
       revealedAt: jsonSerialization['revealedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['revealedAt'],
+            ),
+      eligibleCount: jsonSerialization['eligibleCount'] as int,
+      timer: jsonSerialization['timer'] == null
+          ? null
+          : _ios9a6x4.Protocol().deserialize<_i3gzh4dq.PollTimerInfo>(
+              jsonSerialization['timer'],
             ),
     );
   }
@@ -66,6 +82,7 @@ abstract class PollInfo
 
   String question;
 
+  /// An active poll whose timer has run out is already shown as closed.
   _igde4y22.PollStatus status;
 
   List<_id298mjc.PollOptionInfo> options;
@@ -74,7 +91,15 @@ abstract class PollInfo
 
   DateTime? startedAt;
 
+  DateTime? closedAt;
+
   DateTime? revealedAt;
+
+  /// Participants in the room when the poll started.
+  int eligibleCount;
+
+  /// Null for an untimed poll.
+  _i3gzh4dq.PollTimerInfo? timer;
 
   /// Returns a shallow copy of this [PollInfo]
   /// with some or all fields replaced by the given arguments.
@@ -86,7 +111,10 @@ abstract class PollInfo
     List<_id298mjc.PollOptionInfo>? options,
     DateTime? createdAt,
     DateTime? startedAt = const _isc.$UndefinedDateTime(),
+    DateTime? closedAt = const _isc.$UndefinedDateTime(),
     DateTime? revealedAt = const _isc.$UndefinedDateTime(),
+    int? eligibleCount,
+    _i3gzh4dq.PollTimerInfo? timer = const _UndefinedPollInfo$timer(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -98,7 +126,10 @@ abstract class PollInfo
       'options': options.toJson(valueToJson: (v) => v.toJson()),
       'createdAt': createdAt.toJson(),
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
+      if (closedAt != null) 'closedAt': closedAt?.toJson(),
       if (revealedAt != null) 'revealedAt': revealedAt?.toJson(),
+      'eligibleCount': eligibleCount,
+      if (timer != null) 'timer': timer?.toJson(),
     };
   }
 
@@ -112,7 +143,10 @@ abstract class PollInfo
       'options': options.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'createdAt': createdAt.toJson(),
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
+      if (closedAt != null) 'closedAt': closedAt?.toJson(),
       if (revealedAt != null) 'revealedAt': revealedAt?.toJson(),
+      'eligibleCount': eligibleCount,
+      if (timer != null) 'timer': timer?.toJsonForProtocol(),
     };
   }
 
@@ -120,6 +154,11 @@ abstract class PollInfo
   String toString() {
     return _isc.SerializationManager.encode(this);
   }
+}
+
+class _UndefinedPollInfo$timer extends _isc.UndefinedSentinel
+    implements _i3gzh4dq.PollTimerInfo {
+  const _UndefinedPollInfo$timer();
 }
 
 class _PollInfoImpl extends PollInfo {
@@ -130,7 +169,10 @@ class _PollInfoImpl extends PollInfo {
     required List<_id298mjc.PollOptionInfo> options,
     required DateTime createdAt,
     DateTime? startedAt,
+    DateTime? closedAt,
     DateTime? revealedAt,
+    required int eligibleCount,
+    _i3gzh4dq.PollTimerInfo? timer,
   }) : super._(
          pollId: pollId,
          question: question,
@@ -138,7 +180,10 @@ class _PollInfoImpl extends PollInfo {
          options: options,
          createdAt: createdAt,
          startedAt: startedAt,
+         closedAt: closedAt,
          revealedAt: revealedAt,
+         eligibleCount: eligibleCount,
+         timer: timer,
        );
 
   /// Returns a shallow copy of this [PollInfo]
@@ -152,7 +197,10 @@ class _PollInfoImpl extends PollInfo {
     List<_id298mjc.PollOptionInfo>? options,
     DateTime? createdAt,
     DateTime? startedAt = const _isc.$UndefinedDateTime(),
+    DateTime? closedAt = const _isc.$UndefinedDateTime(),
     DateTime? revealedAt = const _isc.$UndefinedDateTime(),
+    int? eligibleCount,
+    _i3gzh4dq.PollTimerInfo? timer = const _UndefinedPollInfo$timer(),
   }) {
     return PollInfo(
       pollId: pollId ?? this.pollId,
@@ -163,9 +211,12 @@ class _PollInfoImpl extends PollInfo {
       startedAt: startedAt is _isc.UndefinedSentinel
           ? this.startedAt
           : startedAt,
+      closedAt: closedAt is _isc.UndefinedSentinel ? this.closedAt : closedAt,
       revealedAt: revealedAt is _isc.UndefinedSentinel
           ? this.revealedAt
           : revealedAt,
+      eligibleCount: eligibleCount ?? this.eligibleCount,
+      timer: timer is _isc.UndefinedSentinel ? this.timer?.copyWith() : timer,
     );
   }
 }

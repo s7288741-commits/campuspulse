@@ -381,3 +381,78 @@ Run with the same generated `campuspulse_client` package the Flutter app uses (t
   never lost or added afterwards. The race test and mutation R1 prove it.
 - **We measured instead of guessing:** the slow-test investigation found a real disconnect bug, fixed it,
   and locked it in with a regression test.
+
+---
+
+## Phase 5a — Poll timers, launchPoll, endPoll ✅
+
+Built to meet the frontend handoff (`CampusPulse_Frontend/docs/BACKEND_HANDOFF_FEATURE_EXPANSION.md`) where it is
+sound, inside our existing token model and status names.
+
+### Source files
+| File | Purpose |
+|---|---|
+| `lib/src/polls/poll_timing.dart` | pure timer rules: 10–3600 s, expiry (inclusive at the end time), pause/resume maths, `serverNow` |
+| `lib/src/polls/poll_expiry_call.dart` | Serverpod future call, scheduled for the end time; stored in PostgreSQL so it survives restarts |
+| `lib/src/polls/poll_service.dart` | `launch`, `end`, `pauseTimer`, `resumeTimer`, `startTimer`, `closeIfExpired`; start now closes the running poll |
+| `lib/src/votes/vote_service.dart` | `votingClosed` when closed, revealed or **past the end time**; `votingPaused` |
+| `lib/src/common/validation.dart` | now also refuses zero-width and text-direction override characters (same rule as the frontend) |
+| `config/{development,staging,production}.yaml` | future calls checked every 1 s instead of 5 s |
+
+### Database (migration `20261220130321385`, reviewed: only adds columns)
+`poll` gains `closedAt`, `eligibleCount` (default 0), `timerDurationMs`, `timerEndsAt`, `timerPausedRemainingMs`.
+The new `closed` status needs no schema change (statuses are stored by name).
+
+### Design decisions
+| Decision | Why |
+|---|---|
+| Timer stored as an absolute end time, plus `serverNow` in every timer payload | every device computes the same countdown whatever its own clock says; no counter to drift |
+| Two layers for expiry: each vote checks the end time; a scheduled call closes the poll and notifies | votes are refused exactly on time even if the scheduled call is late or fails; the call only makes the change visible |
+| The poll row decides, not the schedule | a stale scheduled call (after pause/resume or a manual close) re-reads the row under the room lock and does nothing |
+| Every timer change locks the room `FOR UPDATE` (votes hold `FOR SHARE`) | a vote sees the state before or after a pause / close, never half of it |
+| Starting a poll closes the running one | the frontend's rule ("one poll at a time"); previously the server refused |
+| `launchPoll` = create + start in one transaction | the frontend's single "launch" button can never leave a half-created poll |
+| `closed` shows no counts to participants | the agreed rule: per-option results only after reveal |
+
+**Contract changes for existing callers** (tests updated deliberately): a vote in a revealed poll now gets
+`votingClosed` (was `pollNotActive`, which now means "draft"); `startPoll` on a room with a running poll now closes it
+(was `invalidPollTransition`).
+
+### Tests executed (all run, output observed)
+| Suite | Result |
+|---|---|
+| Timer rules unit tests (20), including expiry exactly at the end time and the new character rule | ✅ pass |
+| Timer / launch / endPoll integration tests (19), including a real-concurrency race | ✅ pass |
+| **Total `dart test`** | ✅ **144/144 passed**; `dart analyze`: no issues |
+
+**Race: votes vs endPoll** (10 rounds, 12 voters, separate transactions): every vote was saved or refused with
+`votingClosed`, and **no saved vote is timestamped after `closedAt`**. (The first version of this test only checked
+"saved = accepted", which is true by construction; it was strengthened before the mutation checks, and mutation T4
+shows why it matters.)
+
+### Mutation checks
+| Deliberate bug | Result |
+|---|---|
+| T1 vote ignores the timer end | ✅ caught |
+| T2 vote ignores pause | ✅ caught |
+| T3 a poll past its end time still shown as active | ✅ caught |
+| T4 endPoll takes a shared lock instead of `FOR UPDATE` | ✅ caught by the race test: a vote saved 3 ms **after** the close |
+| T5 the scheduled close ignores the row (a stale call closes a running poll) | ✅ caught |
+| T6 launching a poll leaves the running one open | ✅ caught (2 tests) |
+| T7 old character rule (direction overrides allowed) | ✅ caught |
+
+### Live check (real server, generated client, real HTTP + WebSocket), 11/11 passed
+| Step | Observed |
+|---|---|
+| Pause a 60 s timer | `endsAt` cleared, 59,951 ms kept |
+| Vote while paused / after resume | `votingPaused` / accepted |
+| Launch a second poll | first poll got `pollClosed` on the participant's stream |
+| Vote 150 ms after a real 10 s timer ended | `votingClosed` |
+| Server closes the poll on its own | `pollClosed` arrived **903 ms** after the end; `closedAt` = the exact end time |
+| Participant after close | status `closed`, no per-option counts; host sees the 1 vote saved in time |
+| Scheduled calls left in `serverpod_future_call` afterwards | **0** (pause cancelled, resume rescheduled, replaced poll cancelled, expired one ran) |
+| Tokens / hashes in the server log | 0 (only the two deliberate rejections are logged, code and message only) |
+
+### Known limitations
+- Several server instances: future calls are claimed through the database, so each close runs once; the
+  `pollClosed` event still needs Redis to reach streams on other instances (same as Phase 4).

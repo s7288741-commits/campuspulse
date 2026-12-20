@@ -116,7 +116,7 @@ void main() {
       );
     });
 
-    test('voting in a revealed poll is pollNotActive', () async {
+    test('voting in a revealed poll is votingClosed', () async {
       await setPollStatus(
         sessionBuilder.build(),
         active.pollId,
@@ -125,7 +125,7 @@ void main() {
       );
       await expectLater(
         vote(ada, active, 0),
-        throwsCp(CampusPulseErrorCode.pollNotActive),
+        throwsCp(CampusPulseErrorCode.votingClosed),
       );
       expect(await Vote.db.count(sessionBuilder.build()), 0);
     });

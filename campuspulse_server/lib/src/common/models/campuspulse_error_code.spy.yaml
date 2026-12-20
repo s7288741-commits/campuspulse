@@ -26,3 +26,7 @@ values:
   - invalidOption
   ### This participant has already voted in this poll.
   - alreadyVoted
+  ### Voting for this poll has stopped (closed, timer ran out, or revealed).
+  - votingClosed
+  ### The poll's timer is paused; votes are accepted again after resume.
+  - votingPaused

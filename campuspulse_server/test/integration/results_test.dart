@@ -88,7 +88,7 @@ void main() {
 
         await expectLater(
           vote(bob, 1),
-          throwsCp(CampusPulseErrorCode.pollNotActive),
+          throwsCp(CampusPulseErrorCode.votingClosed),
         );
         expect(
           await Vote.db.count(
@@ -372,7 +372,7 @@ void main() {
                     .catchError((Object e) {
                       expect(
                         (e as CampusPulseException).code,
-                        CampusPulseErrorCode.pollNotActive,
+                        CampusPulseErrorCode.votingClosed,
                       );
                       rejected++;
                       return 0;

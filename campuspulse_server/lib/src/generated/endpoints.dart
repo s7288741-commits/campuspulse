@@ -10,10 +10,13 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:campuspulse_server/src/generated/future_calls.dart'
+    as _iz14xp6v;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../greetings/greeting_endpoint.dart' as _il624ik7;
 import '../polls/poll_endpoint.dart' as _ia14f6eo;
 import '../rooms/room_endpoint.dart' as _idkvzxf4;
+export 'future_calls.dart' show ServerpodFutureCallsGetter;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
@@ -127,6 +130,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'durationSeconds': _is.ParameterDescription(
+              name: 'durationSeconds',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -138,6 +146,179 @@ class Endpoints extends _is.EndpointDispatch {
                     params['roomCode'],
                     params['hostToken'],
                     params['pollId'],
+                    durationSeconds: params['durationSeconds'],
+                  ),
+        ),
+        'launchPoll': _is.MethodConnector(
+          name: 'launchPoll',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'question': _is.ParameterDescription(
+              name: 'question',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'options': _is.ParameterDescription(
+              name: 'options',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'durationSeconds': _is.ParameterDescription(
+              name: 'durationSeconds',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).launchPoll(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['question'],
+                    params['options'],
+                    durationSeconds: params['durationSeconds'],
+                  ),
+        ),
+        'endPoll': _is.MethodConnector(
+          name: 'endPoll',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['poll'] as _ia14f6eo.PollEndpoint).endPoll(
+                session,
+                params['roomCode'],
+                params['hostToken'],
+                params['pollId'],
+              ),
+        ),
+        'pauseTimer': _is.MethodConnector(
+          name: 'pauseTimer',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).pauseTimer(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['pollId'],
+                  ),
+        ),
+        'resumeTimer': _is.MethodConnector(
+          name: 'resumeTimer',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).resumeTimer(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['pollId'],
+                  ),
+        ),
+        'startTimer': _is.MethodConnector(
+          name: 'startTimer',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'durationSeconds': _is.ParameterDescription(
+              name: 'durationSeconds',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).startTimer(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['pollId'],
+                    params['durationSeconds'],
                   ),
         ),
         'submitVote': _is.MethodConnector(
@@ -335,5 +516,10 @@ class Endpoints extends _is.EndpointDispatch {
         ),
       },
     );
+  }
+
+  @override
+  _is.FutureCallDispatch? get futureCalls {
+    return _iz14xp6v.FutureCalls();
   }
 }

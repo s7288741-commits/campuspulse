@@ -29,7 +29,12 @@ Anything else (network down, server bug) arrives as a generic client exception: 
 | `nicknameTaken` | Nickname used in this room |
 | `unauthorized` | Token missing, wrong, or for another room |
 | `forbidden` | Valid token, wrong role (e.g. participant calling a host action) |
-| `pollNotFound`, `pollNotActive`, `invalidPollTransition`, `invalidOption`, `alreadyVoted` | Poll/vote errors (Phases 2–3) |
+| `pollNotFound`, `pollNotActive` (draft), `invalidPollTransition`, `invalidOption`, `alreadyVoted` | Poll/vote errors |
+| `votingClosed` | The poll stopped taking votes (host closed it, timer ran out, or revealed) |
+| `votingPaused` | The poll's timer is paused; try again after resume |
+
+Text input everywhere (room names, nicknames, questions, options) refuses control characters,
+zero-width characters and text-direction overrides (`invalidInput`).
 
 ## Credentials: store them on the device
 - `createRoom` returns `hostToken`; `joinRoom` returns `participantToken`.
@@ -72,7 +77,7 @@ Anything else (network down, server bug) arrives as a generic client exception: 
 |---|---|
 | Auth | host of this room |
 | Returns | final `RoomState` (host view) |
-| Effect | an active poll is closed and revealed; room → `ended`; after that, join / createPoll / startPoll / submitVote / revealResults all give `roomEnded`. Members can still read the room |
+| Effect | an active poll is closed and revealed (a poll the host had already closed stays closed); room → `ended`; after that, join / createPoll / startPoll / submitVote / revealResults all give `roomEnded`. Members can still read the room |
 | Repeat | calling it again is harmless: same state, original `endedAt`, no second event |
 | Errors | `roomNotFound`, `unauthorized`, `forbidden` |
 | Stream | everyone gets `roomEnded { room }`, then every stream of the room closes |
@@ -93,6 +98,8 @@ Anything else (network down, server bug) arrives as a generic client exception: 
 | `participantJoined` | everyone | `participant`, `participantCount` |
 | `pollCreated` | **host only** | `poll`, `pollId` |
 | `pollStarted` | everyone | `poll`, `pollId`, `totalVotes` (0) |
+| `pollClosed` | everyone | `poll` (status `closed`), `pollId`; never results |
+| `pollTimerChanged` | everyone | `poll` (with the new `timer`), `pollId` |
 | `voteCountChanged` | everyone | `pollId`, `totalVotes`; **host only** also `results` |
 | `resultsRevealed` | everyone | `poll`, `pollId`, `totalVotes`, `results` |
 | `roomEnded` | everyone | `room` |
@@ -105,7 +112,22 @@ poll and ignore lower ones. `resultsRevealed`, `snapshot` and `getRoomState` are
 
 ## poll endpoint
 
-Lifecycle: `draft → active → revealed` (one way). At most **one active poll per room**.
+Lifecycle (one way): `draft → active → closed → revealed`, or `active → revealed` directly.
+At most **one active poll per room**: starting a poll closes the running one (`pollClosed` is sent first).
+
+| Status | Votes | Participants see counts |
+|---|---|---|
+| `draft` | `pollNotActive` | poll not shown at all |
+| `active` | accepted (`votingPaused` while the timer is paused) | total only |
+| `closed` | `votingClosed` | total only |
+| `revealed` | `votingClosed` | yes, final results |
+
+**Timers.** A poll may have a timer (10–3600 s). `PollInfo.timer` is
+`PollTimerInfo { durationMs, endsAt?, pausedRemainingMs?, serverNow }`: running → `endsAt` set; paused →
+`endsAt` null and `pausedRemainingMs` set. To show the countdown, correct for the device clock:
+`offset = serverNow − deviceNowWhenReceived`, `remaining = endsAt − (deviceNow + offset)`.
+The server owns expiry: a vote after `endsAt` is refused on the spot, and the server closes the poll and sends
+`pollClosed` (observed ~1 s after the end). An active poll whose time is up is already shown as `closed`.
 
 ### `createPoll(String roomCode, String hostToken, String question, List<String> options) → PollInfo` ✅
 | | |
@@ -118,21 +140,45 @@ Lifecycle: `draft → active → revealed` (one way). At most **one active poll 
 | Visibility | drafts are shown to the host only (`RoomState.polls`) |
 | Stream | host only: `pollCreated { poll }` |
 
-### `startPoll(String roomCode, String hostToken, int pollId) → PollInfo` ✅
+### `startPoll(String roomCode, String hostToken, int pollId, {int? durationSeconds}) → PollInfo` ✅
 | | |
 |---|---|
 | Auth | host of this room |
-| Returns | `PollInfo` with `status = active` |
-| Errors | `pollNotFound` (not in this room), `invalidPollTransition` (not a draft / another poll active), `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden` |
-| DB | poll → `active`; room `waiting → live` |
-| Stream | everyone gets `pollStarted { poll, totalVotes: 0 }` |
+| Input | `durationSeconds`: optional, 10–3600; adds a timer starting now |
+| Returns | `PollInfo` with `status = active`, `eligibleCount` (participants in the room now), `timer` |
+| Errors | `invalidInput` (duration), `pollNotFound` (not in this room), `invalidPollTransition` (not a draft), `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden` |
+| DB | a running poll → `closed`; this poll → `active`; room `waiting → live` |
+| Stream | `pollClosed` for the previous poll (if any), then `pollStarted { poll, totalVotes: 0 }` |
+
+### `launchPoll(String roomCode, String hostToken, String question, List<String> options, {int? durationSeconds}) → PollInfo` ✅
+`createPoll` + `startPoll` in **one transaction**: either the poll exists and runs, or nothing was saved.
+Same inputs, errors and events as those two (no `pollCreated`: the poll is never a draft anyone sees).
+The frontend's "launch" button should use this.
+
+### `endPoll(String roomCode, String hostToken, int pollId) → PollInfo` ✅
+| | |
+|---|---|
+| Auth | host of this room |
+| Effect | `active → closed`: voting stops, results stay hidden from participants until `revealResults` |
+| Repeat | on a closed poll (or one whose timer just ran out) it returns the poll, no error |
+| Errors | `invalidPollTransition` (draft or revealed), `pollNotFound`, `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden` |
+| Stream | everyone gets `pollClosed` |
+
+### `pauseTimer` / `resumeTimer(String roomCode, String hostToken, int pollId) → PollInfo` ✅
+Pause keeps the time left (`pausedRemainingMs`); votes get `votingPaused`. Resume continues from it.
+Errors: `invalidPollTransition` (poll not running, no timer, already paused / not paused), plus room and credential
+errors. Stream: everyone gets `pollTimerChanged`.
+
+### `startTimer(String roomCode, String hostToken, int pollId, int durationSeconds) → PollInfo` ✅
+Adds a timer (10–3600 s, starting now) to a running poll that has none. Errors: `invalidInput`,
+`invalidPollTransition` (not running or already timed), plus the usual ones. Stream: `pollTimerChanged`.
 
 ### `submitVote(String roomCode, String participantToken, int pollId, int optionId) → VoteReceipt` ✅
 | | |
 |---|---|
 | Auth | participant of this room (the host cannot vote: `forbidden`) |
 | Returns | `VoteReceipt { pollId, optionId, totalVotes, votedAt }`: total only, no per-option counts |
-| Errors | `unauthorized`, `forbidden`, `roomNotFound`, `roomEnded`, `pollNotFound` (not in this room), `pollNotActive` (draft or revealed), `invalidOption` (option of another poll), `alreadyVoted` |
+| Errors | `unauthorized`, `forbidden`, `roomNotFound`, `roomEnded`, `pollNotFound` (not in this room), `pollNotActive` (draft), `votingClosed` (closed, time up, or revealed), `votingPaused`, `invalidOption` (option of another poll), `alreadyVoted` |
 | DB | inserts one `vote`; PostgreSQL enforces one vote per participant per poll |
 | Note | `totalVotes` is a snapshot at the moment of voting; use `RoomState.currentPollTotalVotes` or the stream for the live number |
 | Stream | `voteCountChanged`: participants get `{ pollId, totalVotes }`; the host also gets `results` (live per-option counts). A rejected vote emits nothing |
@@ -143,15 +189,15 @@ Lifecycle: `draft → active → revealed` (one way). At most **one active poll 
 |---|---|
 | Auth | host of this room |
 | Returns | final `PollResults`, counted from the `vote` table |
-| Effect | poll `active → revealed`; **voting closes**: votes already in progress are counted, later ones get `pollNotActive` |
-| Errors | `pollNotFound` (not in this room), `invalidPollTransition` (not active, e.g. draft or already revealed), `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden` |
+| Effect | poll `active` or `closed` → `revealed`; **voting ends**: votes already in progress are counted, later ones get `votingClosed` |
+| Errors | `pollNotFound` (not in this room), `invalidPollTransition` (draft or already revealed), `roomEnded`, `roomNotFound`, `unauthorized`, `forbidden` |
 | Stream | everyone gets `resultsRevealed` with the same results |
 | After | the host can start the next poll |
 
 
 ## Models
 - `RoomState { room, viewerRole, viewerParticipantId?, participants, currentPoll?, polls?, currentPollTotalVotes?, viewerVoteOptionId?, currentPollResults? }`
-  - `currentPoll`: the active poll, else the most recently revealed one, else null. Never a draft.
+  - `currentPoll`: the active poll, else the most recently started one (closed or revealed), else null. Never a draft.
   - `polls`: host only (null for participants): every poll, oldest first, drafts included.
   - `currentPollTotalVotes`: votes in `currentPoll` (null if no current poll).
   - `viewerVoteOptionId`: the caller's own vote in `currentPoll`; null if not voted, or for the host.
@@ -160,7 +206,8 @@ Lifecycle: `draft → active → revealed` (one way). At most **one active poll 
 - `OptionResult { optionId, optionText, displayOrder, votes, percentage }` (display order; `percentage` has one decimal and
   the options always add up to exactly 100.0 when there is at least one vote, all 0.0 when there are none)
 - `RoomEvent { type: RoomEventType, roomId, state?, participant?, participantCount?, poll?, pollId?, totalVotes?, results?, room? }`
-- `PollInfo { pollId, question, status: PollStatus(draft|active|revealed), options: List<PollOptionInfo>, createdAt, startedAt?, revealedAt? }`
+- `PollInfo { pollId, question, status: PollStatus(draft|active|closed|revealed), options: List<PollOptionInfo>, createdAt, startedAt?, closedAt?, revealedAt?, eligibleCount, timer: PollTimerInfo? }`
+- `PollTimerInfo { durationMs, endsAt?, pausedRemainingMs?, serverNow }`
 - `PollOptionInfo { optionId, optionText, displayOrder }` (sorted by `displayOrder`)
 - `RoomInfo { roomId, roomCode, roomName, status: RoomStatus(waiting|live|ended), createdAt, endedAt? }`
 - `ParticipantInfo { participantId, nickname, joinedAt }` (ordered by join time)

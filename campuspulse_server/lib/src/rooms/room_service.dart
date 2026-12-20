@@ -224,7 +224,14 @@ abstract final class RoomService {
       if (active != null) {
         await Poll.db.updateRow(
           session,
-          active.copyWith(status: PollStatus.revealed, revealedAt: now),
+          active.copyWith(
+            status: PollStatus.revealed,
+            revealedAt: now,
+            closedAt:
+                active.timerEndsAt != null && !now.isBefore(active.timerEndsAt!)
+                ? active.timerEndsAt
+                : now,
+          ),
           transaction: tx,
         );
       }

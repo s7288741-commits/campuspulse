@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'poll_timing.dart';
 
 /// Reads polls of a room from PostgreSQL and turns them into public views.
 abstract final class PollViews {
@@ -44,28 +45,39 @@ abstract final class PollViews {
   }
 
   /// The poll everyone should see: the active one, else the most recently
-  /// revealed one, else null. Drafts are never returned.
+  /// started one (closed or revealed), else null. Drafts are never returned.
   static PollInfo? current(List<PollInfo> polls) {
     for (final p in polls) {
       if (p.status == PollStatus.active) return p;
     }
     PollInfo? latest;
     for (final p in polls) {
-      if (p.status != PollStatus.revealed) continue;
-      if (latest == null || !p.revealedAt!.isBefore(latest.revealedAt!)) {
+      if (p.status == PollStatus.draft) continue;
+      if (latest == null || !_startOf(p).isBefore(_startOf(latest))) {
         latest = p;
       }
     }
     return latest;
   }
 
-  static PollInfo toInfo(Poll poll, List<PollOption> options) {
+  static DateTime _startOf(PollInfo p) => p.startedAt ?? p.createdAt;
+
+  /// [now] is the server clock: it decides whether a running timer has
+  /// already ended (then the poll is shown as closed) and is sent along with
+  /// the timer so devices can correct for their own clocks.
+  static PollInfo toInfo(
+    Poll poll,
+    List<PollOption> options, {
+    DateTime? now,
+  }) {
+    final at = now ?? DateTime.now().toUtc();
+    final expired = PollTiming.isExpired(poll, at);
     final sorted = [...options]
       ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder));
     return PollInfo(
       pollId: poll.id!,
       question: poll.question,
-      status: poll.status,
+      status: PollTiming.effectiveStatus(poll, at),
       options: [
         for (final o in sorted)
           PollOptionInfo(
@@ -76,7 +88,10 @@ abstract final class PollViews {
       ],
       createdAt: poll.createdAt,
       startedAt: poll.startedAt,
+      closedAt: expired ? poll.timerEndsAt : poll.closedAt,
       revealedAt: poll.revealedAt,
+      eligibleCount: poll.eligibleCount,
+      timer: PollTiming.info(poll, at),
     );
   }
 }

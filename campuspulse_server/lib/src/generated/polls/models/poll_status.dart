@@ -12,12 +12,14 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// Poll lifecycle, one way only: draft -> active -> revealed.
+/// Poll lifecycle, one way only: draft -> active -> (closed ->) revealed.
 /// draft: created, invisible to participants. active: accepting votes.
-/// revealed: voting closed, results visible to everyone.
+/// closed: voting stopped (host ended it or the timer ran out); results
+/// still hidden from participants. revealed: results visible to everyone.
 enum PollStatus implements _is.SerializableModel {
   draft,
   active,
+  closed,
   revealed;
 
   static PollStatus fromJson(String name) {
@@ -26,6 +28,8 @@ enum PollStatus implements _is.SerializableModel {
         return PollStatus.draft;
       case 'active':
         return PollStatus.active;
+      case 'closed':
+        return PollStatus.closed;
       case 'revealed':
         return PollStatus.revealed;
       default:

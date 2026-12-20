@@ -22,6 +22,13 @@ enum RoomEventType implements _isc.SerializableModel {
   pollCreated,
   pollStarted,
 
+  /// Voting stopped without a reveal (host ended it, the timer ran out,
+  /// or a new poll was started).
+  pollClosed,
+
+  /// A timer was added, paused or resumed. `poll.timer` has the new state.
+  pollTimerChanged,
+
   /// A vote was saved. Participants get the total; the host also gets
   /// live per-option results.
   voteCountChanged,
@@ -40,6 +47,10 @@ enum RoomEventType implements _isc.SerializableModel {
         return RoomEventType.pollCreated;
       case 'pollStarted':
         return RoomEventType.pollStarted;
+      case 'pollClosed':
+        return RoomEventType.pollClosed;
+      case 'pollTimerChanged':
+        return RoomEventType.pollTimerChanged;
       case 'voteCountChanged':
         return RoomEventType.voteCountChanged;
       case 'resultsRevealed':

@@ -9,7 +9,16 @@ fields:
   status: PollStatus
   createdAt: DateTime
   startedAt: DateTime?
+  ### When voting stopped without a reveal (host or timer).
+  closedAt: DateTime?
   revealedAt: DateTime?
+  ### Participants in the room when the poll started (for response rate).
+  eligibleCount: int, default=0
+  ### Timer, all null for an untimed poll. Running: endsAt set.
+  ### Paused: endsAt null and pausedRemainingMs set.
+  timerDurationMs: int?
+  timerEndsAt: DateTime?
+  timerPausedRemainingMs: int?
 indexes:
   poll_room_status_idx:
     fields: roomId, status

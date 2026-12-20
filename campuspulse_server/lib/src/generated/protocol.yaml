@@ -3,6 +3,11 @@ greeting:
 poll:
   - createPoll:
   - startPoll:
+  - launchPoll:
+  - endPoll:
+  - pauseTimer:
+  - resumeTimer:
+  - startTimer:
   - submitVote:
   - revealResults:
 room:

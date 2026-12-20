@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 import '../common/errors.dart';
 import '../common/room_access.dart';
 import '../generated/protocol.dart';
+import '../polls/poll_timing.dart';
 import '../polls/poll_views.dart';
 import '../realtime/room_events.dart';
 import '../results/results_service.dart';
@@ -60,13 +61,26 @@ abstract final class VoteService {
           );
         }
 
-        // 4. The poll must be accepting votes.
-        if (poll.status != PollStatus.active) {
+        // 4. The poll must be accepting votes. The end time is checked here,
+        //    against the server clock, so a vote after the timer ran out is
+        //    refused even if the scheduled close has not run yet.
+        if (poll.status == PollStatus.draft) {
           throw cpError(
             CampusPulseErrorCode.pollNotActive,
-            poll.status == PollStatus.draft
-                ? 'This poll has not started yet.'
-                : 'Voting for this poll is closed.',
+            'This poll has not started yet.',
+          );
+        }
+        if (poll.status != PollStatus.active ||
+            PollTiming.isExpired(poll, DateTime.now().toUtc())) {
+          throw cpError(
+            CampusPulseErrorCode.votingClosed,
+            'Voting for this poll is closed.',
+          );
+        }
+        if (PollTiming.isPaused(poll)) {
+          throw cpError(
+            CampusPulseErrorCode.votingPaused,
+            'Voting is paused. Try again when the host resumes it.',
           );
         }
 
