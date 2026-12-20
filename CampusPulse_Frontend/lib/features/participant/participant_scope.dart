@@ -1,3 +1,5 @@
+import '../../core/config/app_config.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
+import '../../state/live_session.dart';
 import '../../state/session_providers.dart';
 
 /// Shared frame for participant screens: resolves the room and this
@@ -119,7 +122,14 @@ Future<void> leaveRoom(
 ) async {
   final ok = await ConfirmDialogs.leaveRoom(context);
   if (!ok || !context.mounted) return;
-  if (me != null) ref.read(participantsProvider.notifier).remove(me.id);
+  if (AppConfig.isLive) {
+    // Forget the room on this device; the server keeps its history.
+    if (me != null) await ref.read(liveSessionProvider).leave(me.roomId);
+    ref.read(currentRoomIdProvider.notifier).set(null);
+  } else if (me != null) {
+    ref.read(participantsProvider.notifier).remove(me.id);
+  }
+  if (!context.mounted) return;
   ref.read(currentParticipantIdProvider.notifier).set(null);
   ref.read(nicknameProvider.notifier).set(null);
   context.go(AppRoutes.landing);

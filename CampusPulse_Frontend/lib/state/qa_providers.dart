@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/config/app_config.dart';
 import '../core/validation/validators.dart';
 import '../data/mock/mock_data.dart';
 import '../data/models.dart';
@@ -14,7 +15,7 @@ class QuestionsNotifier extends Notifier<List<Question>> {
   static const maxPinned = 3;
 
   @override
-  List<Question> build() => MockData.questions();
+  List<Question> build() => AppConfig.isLive ? const [] : MockData.questions();
 
   QuestionSubmitResult submit({
     required String roomId,
@@ -106,6 +107,30 @@ class QuestionsNotifier extends Notifier<List<Question>> {
     }
     _update(id, (q) => q.copyWith(pinned: !q.pinned));
     return true;
+  }
+
+  /// Live mode: adds or replaces a question sent by the server.
+  void upsert(Question question) {
+    state = byId(question.id) == null
+        ? [question, ...state]
+        : [for (final q in state) q.id == question.id ? question : q];
+  }
+
+  /// Live mode: a question this device may no longer see.
+  void remove(String id) {
+    state = [
+      for (final q in state)
+        if (q.id != id) q,
+    ];
+  }
+
+  /// Live mode: every question this device may see in one room.
+  void replaceRoom(String roomId, List<Question> questions) {
+    state = [
+      ...questions,
+      for (final q in state)
+        if (q.roomId != roomId) q,
+    ];
   }
 
   /// One upvote per person per question. Returns false for a repeat, for

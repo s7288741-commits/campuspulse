@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../config/app_config.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
@@ -336,6 +337,30 @@ class InlineBanner extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Live mode only: marks a screen that still runs on this device's local
+/// data. The leaderboard and the per-person analytics need to know who
+/// voted for what, which the server deliberately never sends.
+class LocalOnlyNotice extends StatelessWidget {
+  const LocalOnlyNotice({super.key, required this.feature});
+
+  final String feature;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppConfig.isLive) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: InlineBanner(
+        icon: Icons.science_outlined,
+        message:
+            'Demo feature: $feature is not connected to the live server yet. '
+            'The server never shares who voted for what, so per-person '
+            'numbers here are incomplete.',
       ),
     );
   }

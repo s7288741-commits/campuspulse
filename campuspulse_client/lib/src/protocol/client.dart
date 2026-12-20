@@ -257,6 +257,27 @@ class EndpointPoll extends _isc.EndpointRef {
       'pollId': pollId,
     },
   );
+
+  /// Results of one poll in this room: option counts, total, percentages.
+  ///
+  /// Host: any poll (used to rebuild poll history after a reload).
+  /// Participant: only a revealed poll, otherwise `forbidden`.
+  ///
+  /// Errors: `invalidInput`, `roomNotFound`, `pollNotFound`, `unauthorized`,
+  /// `forbidden`.
+  _ida.Future<_i7fxvpef.PollResults> getPollResults(
+    String roomCode,
+    String token,
+    int pollId,
+  ) => caller.callServerEndpoint<_i7fxvpef.PollResults>(
+    'poll',
+    'getPollResults',
+    {
+      'roomCode': roomCode,
+      'token': token,
+      'pollId': pollId,
+    },
+  );
 }
 
 /// Audience Q&A. Called from Flutter as `client.qa.<method>(...)`.

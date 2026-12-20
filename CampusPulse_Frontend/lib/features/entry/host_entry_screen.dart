@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -20,8 +21,10 @@ class HostEntryScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hosted = ref.watch(hostedRoomIdsProvider);
     final recent = ref
         .watch(roomsProvider)
+        .where((r) => !AppConfig.isLive || hosted.contains(r.id))
         .where((r) => r.status == RoomStatus.ended)
         .take(2)
         .toList();

@@ -2,14 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/validation/validators.dart';
+import '../../core/widgets/live_feedback.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
 import '../../domain/qa.dart';
 import '../../state/actions.dart';
+import '../../state/live_session.dart';
 import '../../state/qa_providers.dart';
 import 'participant_scope.dart';
 
@@ -65,15 +68,32 @@ class _QaState extends ConsumerState<_Qa> {
       _error = null;
       _sent = false;
     });
-    // Stand-in for the network round trip.
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
-    final result = submitQuestion(
-      ref,
-      roomId: widget.room.id,
-      me: widget.me,
-      text: _text.text,
-    );
+    QuestionSubmitResult? result;
+    if (AppConfig.isLive) {
+      try {
+        result = await ref
+            .read(liveSessionProvider)
+            .submitQuestion(widget.room.id, _text.text);
+      } on LiveError catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _sending = false;
+          _error = e.message;
+        });
+        return;
+      }
+      if (!mounted) return;
+    } else {
+      // Stand-in for the network round trip.
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (!mounted) return;
+      result = submitQuestion(
+        ref,
+        roomId: widget.room.id,
+        me: widget.me,
+        text: _text.text,
+      );
+    }
     setState(() {
       _sending = false;
       switch (result) {
@@ -240,12 +260,16 @@ class _QaState extends ConsumerState<_Qa> {
                     byYou: q.authorId == me.id,
                     upvote: UpvoteButton(
                       count: q.upvotes,
-                      upvoted: q.upvoterIds.contains(me.id),
+                      upvoted: q.upvotedBy(me.id),
                       onPressed:
-                          ended ||
-                              q.authorId == me.id ||
-                              q.upvoterIds.contains(me.id)
+                          ended || q.authorId == me.id || q.upvotedBy(me.id)
                           ? null
+                          : AppConfig.isLive
+                          ? () => runLive(
+                              context,
+                              (live) => live.upvoteQuestion(q),
+                              ref: ref,
+                            )
                           : () => upvoteQuestion(ref, q, me),
                     ),
                   ),

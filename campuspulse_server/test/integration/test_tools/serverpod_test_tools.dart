@@ -611,6 +611,43 @@ class _PollEndpoint {
       }
     });
   }
+
+  _ida.Future<_ie93xqhi.PollResults> getPollResults(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String token,
+    int pollId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'getPollResults',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'getPollResults',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'token': token,
+            'pollId': pollId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ie93xqhi.PollResults>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 }
 
 class _QaEndpoint {

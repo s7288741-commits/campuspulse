@@ -563,6 +563,32 @@ abstract final class PollService {
     }
   }
 
+  /// Results of one poll, counted from the `vote` table. Read-only.
+  ///
+  /// The host may read any poll of the room (live counts included); a
+  /// participant only a revealed one (`forbidden` otherwise), the same rule
+  /// as the stream. Works in an ended room: members can still read it.
+  static Future<PollResults> results(
+    Session session,
+    String roomCode,
+    String token,
+    int pollId,
+  ) async {
+    final access = await Access.member(session, roomCode, token);
+    return session.db.transaction((tx) async {
+      final poll = await _pollInRoom(session, pollId, access.room.id!, tx);
+      if (access.role != ViewerRole.host &&
+          poll.status != PollStatus.revealed) {
+        throw cpError(
+          CampusPulseErrorCode.forbidden,
+          'Results are shown once the host reveals them.',
+        );
+      }
+      final info = await _info(session, poll, tx, _now());
+      return ResultsService.forPoll(session, info, transaction: tx);
+    });
+  }
+
   static Future<PollInfo> _info(
     Session session,
     Poll poll,

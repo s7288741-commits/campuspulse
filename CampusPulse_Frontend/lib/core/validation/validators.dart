@@ -113,7 +113,7 @@ abstract final class Validators {
     return null;
   }
 
-  static String? optionCount(int count, {int min = 2, int max = 8}) {
+  static String? optionCount(int count, {int min = 2, int max = 6}) {
     if (count < min) return 'A poll needs at least $min options.';
     if (count > max) return 'Polls can have up to $max options.';
     return null;

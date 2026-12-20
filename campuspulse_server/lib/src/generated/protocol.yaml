@@ -10,6 +10,7 @@ poll:
   - startTimer:
   - submitVote:
   - revealResults:
+  - getPollResults:
 qa:
   - submitQuestion:
   - listQuestions:

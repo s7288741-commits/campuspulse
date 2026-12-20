@@ -88,6 +88,7 @@ class Poll {
     required this.createdAt,
     this.eligible = 0,
     this.timer,
+    this.reportedTotal,
   });
 
   final String id;
@@ -103,7 +104,15 @@ class Poll {
   /// Voting window, or null for an untimed poll. Authoritative on the server.
   final PollTimer? timer;
 
-  int get totalVotes => options.fold(0, (sum, o) => sum + o.votes);
+  /// Vote total reported by the server when per-option counts are hidden
+  /// (participants before the reveal see only "N votes in"). Null locally.
+  final int? reportedTotal;
+
+  int get totalVotes {
+    final counted = options.fold(0, (sum, o) => sum + o.votes);
+    final reported = reportedTotal ?? 0;
+    return reported > counted ? reported : counted;
+  }
 
   /// The option with the most votes, or null while nobody has voted.
   PollOption? get leading {
@@ -136,6 +145,7 @@ class Poll {
     List<PollOption>? options,
     PollTimer? timer,
     bool clearTimer = false,
+    int? reportedTotal,
   }) => Poll(
     id: id,
     roomId: roomId,
@@ -145,6 +155,7 @@ class Poll {
     createdAt: createdAt,
     eligible: eligible,
     timer: clearTimer ? null : (timer ?? this.timer),
+    reportedTotal: reportedTotal ?? this.reportedTotal,
   );
 }
 
@@ -215,6 +226,8 @@ class Question {
     required this.createdAt,
     this.pinned = false,
     this.upvoterIds = const {},
+    this.upvoteCount,
+    this.viewerUpvoted,
   });
 
   final String id;
@@ -229,7 +242,16 @@ class Question {
   /// Participant ids. A set, so one person can only ever count once.
   final Set<String> upvoterIds;
 
-  int get upvotes => upvoterIds.length;
+  /// Live mode: the server sends a count, never who upvoted.
+  final int? upvoteCount;
+
+  /// Live mode: whether the person on this device upvoted it.
+  final bool? viewerUpvoted;
+
+  int get upvotes => upvoteCount ?? upvoterIds.length;
+
+  bool upvotedBy(String participantId) =>
+      viewerUpvoted ?? upvoterIds.contains(participantId);
 
   bool get isPublic =>
       status == QuestionStatus.approved || status == QuestionStatus.answered;
@@ -248,5 +270,7 @@ class Question {
     createdAt: createdAt,
     pinned: pinned ?? this.pinned,
     upvoterIds: upvoterIds ?? this.upvoterIds,
+    upvoteCount: upvoteCount,
+    viewerUpvoted: viewerUpvoted,
   );
 }

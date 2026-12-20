@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:campuspulse_client/campuspulse_client.dart' as api;
+
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -9,6 +12,7 @@ import '../../core/validation/validators.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/mock/mock_data.dart';
 import '../../data/models.dart';
+import '../../state/live_session.dart';
 import '../../state/session_providers.dart';
 
 class JoinScreen extends ConsumerStatefulWidget {
@@ -52,6 +56,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
       _problem = null;
       _loading = true;
     });
+    if (AppConfig.isLive) return _continueLive();
     // Stand-in for the network lookup the backend will do.
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (!mounted) return;
@@ -73,6 +78,43 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
     ref.read(pendingRoomCodeProvider.notifier).set(room.code);
     setState(() => _loading = false);
     context.go(AppRoutes.joinIdentity);
+  }
+
+  /// Live mode: rejoin with a token saved on this device, otherwise look
+  /// the room up on the server and ask for a nickname.
+  Future<void> _continueLive() async {
+    final live = ref.read(liveSessionProvider);
+    try {
+      final resumed = await live.resume(_code.text);
+      if (!mounted) return;
+      if (resumed != null) {
+        setState(() => _loading = false);
+        context.go(AppRoutes.participantWaiting(resumed));
+        return;
+      }
+      final room = await live.previewRoom(_code.text);
+      if (!mounted) return;
+      if (room.status == RoomStatus.ended) {
+        setState(() {
+          _loading = false;
+          _problem = FeedbackCase.roomEnded;
+        });
+        return;
+      }
+      ref.read(pendingRoomCodeProvider.notifier).set(room.code);
+      setState(() => _loading = false);
+      context.go(AppRoutes.joinIdentity);
+    } on LiveError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (e.code == api.CampusPulseErrorCode.roomNotFound) {
+          _problem = FeedbackCase.roomNotFound;
+        } else {
+          _fieldError = e.message;
+        }
+      });
+    }
   }
 
   @override
@@ -192,15 +234,18 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            GhostButton(
-              label: 'Try the demo room \u00b7 ${MockData.sampleRoomCode}',
-              onPressed: () => setState(() {
-                _code.text = MockData.sampleRoomCode;
-                _fieldError = null;
-                _problem = null;
-              }),
-            ),
+            // The sample room exists only in the local demo data.
+            if (!AppConfig.isLive) ...[
+              const SizedBox(height: 12),
+              GhostButton(
+                label: 'Try the demo room \u00b7 ${MockData.sampleRoomCode}',
+                onPressed: () => setState(() {
+                  _code.text = MockData.sampleRoomCode;
+                  _fieldError = null;
+                  _problem = null;
+                }),
+              ),
+            ],
           ],
         ),
       ),

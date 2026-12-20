@@ -62,6 +62,7 @@ class _BoardState extends ConsumerState<_Board> {
           children: [
             if (!ended)
               ParticipantTabs(roomId: room.id, current: 'leaderboard'),
+            const LocalOnlyNotice(feature: 'the leaderboard'),
             const SizedBox(height: 24),
             Text('Leaderboard', style: AppText.headlineSm(context)),
             const SizedBox(height: 8),

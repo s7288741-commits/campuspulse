@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -11,11 +12,14 @@ import '../../core/widgets/widgets.dart';
 import '../../data/mock/mock_data.dart';
 import '../../data/models.dart';
 import '../../state/actions.dart';
+import '../../state/live_session.dart';
 import '../../state/session_providers.dart';
 import 'host_room_scope.dart';
 
 const _minOptions = 2;
-const _maxOptions = 8;
+
+/// Same limit as the server (2-6 options).
+const _maxOptions = 6;
 
 class PollCreatorScreen extends StatelessWidget {
   const PollCreatorScreen({super.key, required this.roomId});
@@ -152,6 +156,7 @@ class _CreatorState extends ConsumerState<_Creator> {
       return;
     }
     setState(() => _loading = true);
+    if (AppConfig.isLive) return _launchLive(texts);
     await Future<void>.delayed(const Duration(milliseconds: 600));
     if (!mounted) return;
     final poll = launchPoll(
@@ -171,6 +176,28 @@ class _CreatorState extends ConsumerState<_Creator> {
       return;
     }
     context.go(AppRoutes.hostPoll(widget.room.id, poll.id));
+  }
+
+  /// Live mode: the server creates and starts the poll in one step and
+  /// closes any poll still running in the room.
+  Future<void> _launchLive(List<String> texts) async {
+    try {
+      final poll = await ref
+          .read(liveSessionProvider)
+          .launchPoll(
+            roomId: widget.room.id,
+            question: _question.text,
+            options: texts,
+            durationSeconds: _duration,
+          );
+      if (!mounted) return;
+      context.go(AppRoutes.hostPoll(widget.room.id, poll.id));
+    } on LiveError catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   @override

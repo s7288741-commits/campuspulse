@@ -1,3 +1,5 @@
+import '../../core/config/app_config.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
 import '../../state/actions.dart';
+import '../../state/live_session.dart';
 import '../../state/session_providers.dart';
 import 'participant_scope.dart';
 
@@ -81,14 +84,31 @@ class _VotingState extends ConsumerState<_Voting> {
       _error = null;
       _loading = true;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 550));
-    if (!mounted) return;
-    final result = submitVote(
-      ref,
-      poll: widget.poll,
-      optionId: selected,
-      participantId: widget.me?.id,
-    );
+    final VoteResult result;
+    if (AppConfig.isLive) {
+      try {
+        result = await ref
+            .read(liveSessionProvider)
+            .submitVote(widget.poll, selected);
+      } on LiveError catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = e.message;
+        });
+        return;
+      }
+      if (!mounted) return;
+    } else {
+      await Future<void>.delayed(const Duration(milliseconds: 550));
+      if (!mounted) return;
+      result = submitVote(
+        ref,
+        poll: widget.poll,
+        optionId: selected,
+        participantId: widget.me?.id,
+      );
+    }
     if (result == VoteResult.alreadyVoted) {
       context.go(AppRoutes.participantSubmitted(widget.poll.id));
       return;

@@ -1,7 +1,7 @@
 # CampusPulse API contract (for the Flutter app)
 
 Generated client: `campuspulse_client`. Call as `client.<endpoint>.<method>(...)`.
-Status: **Phases 1–3 endpoints are live and tested.** Later phases are marked *planned*.
+Status: **every endpoint below is built and tested** (Phases 1–5c). The Flutter app in `CampusPulse_Frontend` uses them in live mode.
 
 ## Errors (all endpoints)
 Every expected failure throws `CampusPulseException` with a `code`:
@@ -26,7 +26,7 @@ Anything else (network down, server bug) arrives as a generic client exception: 
 | `invalidInput` | Input failed validation (`message` says which) |
 | `roomNotFound` | No room with that code |
 | `roomEnded` | Room is over |
-| `nicknameTaken` | Nickname used in this room |
+| `nicknameTaken` | Nickname used in this room (compared without case: `ada` is taken once `Ada` joined) |
 | `unauthorized` | Token missing, wrong, or for another room |
 | `forbidden` | Valid token, wrong role (e.g. participant calling a host action) |
 | `pollNotFound`, `pollNotActive` (draft), `invalidPollTransition`, `invalidOption`, `alreadyVoted` | Poll/vote errors |
@@ -206,6 +206,14 @@ Adds a timer (10–3600 s, starting now) to a running poll that has none. Errors
 | Stream | everyone gets `resultsRevealed` with the same results |
 | After | the host can start the next poll |
 
+### `getPollResults(String roomCode, String token, int pollId) → PollResults` ✅
+| | |
+|---|---|
+| Auth | host token **or** participant token *of this room* |
+| Host | any poll of the room, live counts included (rebuilds poll history after a reload) |
+| Participant | only a `revealed` poll; otherwise `forbidden` (same rule as the stream) |
+| Effect | none: read-only, counted from the `vote` table; works in an ended room |
+| Errors | `invalidInput`, `roomNotFound`, `pollNotFound` (also for a poll of another room), `unauthorized`, `forbidden` |
 
 ## qa endpoint (`client.qa`)
 

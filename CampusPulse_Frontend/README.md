@@ -65,7 +65,7 @@ Built for the LightHouse x Serverpod Hackathon, Track 01: *Here, Together*.
 | Fonts | google_fonts |
 | Reports | pdf, plus CSV export |
 
-Planned backend: Serverpod, PostgreSQL, Serverpod Streaming and Serverpod Cloud.
+Backend: the CampusPulse Serverpod server in this repository (PostgreSQL, Serverpod streaming), through the generated `campuspulse_client`.
 
 ---
 
@@ -87,6 +87,39 @@ flutter build web --release           # build for the web
 ```
 
 The QR scanner needs a real phone camera and HTTPS, so test it on a device.
+
+### Two modes: sample data or live
+
+Without any setting, the app runs on **sample data** inside the browser tab (the original demo,
+with a simulated audience and "demo controls").
+
+Point it at a CampusPulse server and it runs **live**: rooms, joins, polls, votes, timers, reveals
+and Q&A all go through the server, and every device sees changes as they happen.
+
+```bash
+# terminal 1: the server (from the repository root)
+cd campuspulse_server && dart bin/main.dart --apply-migrations
+
+# terminal 2: the app, live
+cd CampusPulse_Frontend
+flutter run -d chrome --dart-define=CAMPUSPULSE_SERVER=http://localhost:8080/
+```
+
+In live mode:
+- the simulated audience and the demo controls are off;
+- the host's room tokens and a participant's token are kept on that device only (browser local storage),
+  so a reload brings the host's rooms back and lets a participant rejoin with the same code;
+- the host sees how many people have voted, never who: the server does not share it;
+- the **leaderboard** and the per-person parts of **analytics** are still local demo features and are
+  labelled as such on screen.
+
+The live layer is in `lib/state/live_session.dart` (calls and the room stream) and
+`lib/data/backend/` (mapping server data to the app's models, and the device's credential store).
+`test/live/live_session_test.dart` checks a whole session against a running server:
+
+```bash
+flutter test test/live --dart-define=CAMPUSPULSE_SERVER=http://localhost:8080/
+```
 
 ---
 
@@ -118,7 +151,8 @@ docs/                  Notes for the backend team
 
 ## Quality
 
-- 47 automatic tests for flows, scoring, timers, Q&A, analytics and exports
+- 47 automatic tests for flows, scoring, timers, Q&A, analytics and exports (sample-data mode)
+- 1 end-to-end live test against a real server: a host and two participants through a whole session
 - `flutter analyze` reports no issues
 - Inputs are checked on the screen, errors show a calm message with no technical detail, and participants only ever see nicknames
 - CSV exports are protected against spreadsheet formula tricks

@@ -17,7 +17,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.4'
+          flutter-version: '3.50.3'
 
       # The test config sets `database.dataPath`, so the tests run against an
       # embedded PostgreSQL that Serverpod starts itself. No Docker needed.
@@ -55,3 +55,9 @@ jobs:
       - name: Run tests
         working-directory: campuspulse_server
         run: dart test
+
+      # Sample-data mode. The live tests in test/live skip themselves unless
+      # the app is built with CAMPUSPULSE_SERVER (they need a running server).
+      - name: Run frontend tests
+        working-directory: CampusPulse_Frontend
+        run: flutter test

@@ -97,6 +97,7 @@ class _AnalyticsState extends ConsumerState<AnalyticsScreen> {
                 ),
                 const SizedBox(height: 22),
                 HostRoomTabs(roomId: room.id, current: 'analytics'),
+                const LocalOnlyNotice(feature: 'session analytics'),
                 const SizedBox(height: 20),
                 const InlineBanner(
                   message: 'Demo data. These figures are calculated from this device\u2019s mock session. Real numbers will come from stored session data on the server.',

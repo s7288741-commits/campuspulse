@@ -2,12 +2,15 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/config/app_config.dart';
 import '../data/mock/mock_data.dart';
 import '../core/validation/validators.dart';
 import '../data/models.dart';
 
-/// Frontend-only application state backed by mock data.
-/// Each notifier is the seam where the Serverpod client plugs in later.
+/// Application state. Without a server (see [AppConfig.isLive]) it starts
+/// from mock data and the actions change it locally. In live mode it starts
+/// empty and `LiveSession` mirrors the server into it with the `upsert` and
+/// `replace...` methods, so the screens read the same providers either way.
 
 class RoleNotifier extends Notifier<UserRole> {
   @override
@@ -34,7 +37,7 @@ class RoomsNotifier extends Notifier<List<Room>> {
   final _random = Random();
 
   @override
-  List<Room> build() => MockData.rooms();
+  List<Room> build() => AppConfig.isLive ? const [] : MockData.rooms();
 
   Room? byId(String id) {
     for (final r in state) {
@@ -79,6 +82,13 @@ class RoomsNotifier extends Notifier<List<Room>> {
       for (final r in state) r.id == id ? r.copyWith(status: status) : r,
     ];
   }
+
+  /// Live mode: adds or replaces a room sent by the server.
+  void upsert(Room room) {
+    state = byId(room.id) == null
+        ? [room, ...state]
+        : [for (final r in state) r.id == room.id ? room : r];
+  }
 }
 
 final roomsProvider = NotifierProvider<RoomsNotifier, List<Room>>(
@@ -106,7 +116,8 @@ final currentRoomProvider = Provider<Room?>((ref) {
 
 class ParticipantsNotifier extends Notifier<List<Participant>> {
   @override
-  List<Participant> build() => MockData.participants();
+  List<Participant> build() =>
+      AppConfig.isLive ? const [] : MockData.participants();
 
   Participant add(String roomId, String nickname) {
     final p = Participant(
@@ -137,6 +148,21 @@ class ParticipantsNotifier extends Notifier<List<Participant>> {
       for (final p in state)
         if (p.id != id) p,
     ];
+  }
+
+  /// Live mode: the server's full list for one room (from a snapshot).
+  void replaceRoom(String roomId, List<Participant> people) {
+    state = [
+      for (final p in state)
+        if (p.roomId != roomId) p,
+      ...people,
+    ];
+  }
+
+  /// Live mode: one person joined (ignored if already known).
+  void upsert(Participant person) {
+    if (state.any((p) => p.id == person.id)) return;
+    state = [...state, person];
   }
 }
 
@@ -198,7 +224,7 @@ final currentParticipantIdProvider =
 
 class PollsNotifier extends Notifier<List<Poll>> {
   @override
-  List<Poll> build() => MockData.polls();
+  List<Poll> build() => AppConfig.isLive ? const [] : MockData.polls();
 
   Poll? byId(String id) {
     for (final p in state) {
@@ -249,6 +275,23 @@ class PollsNotifier extends Notifier<List<Poll>> {
                   ? p.copyWith(clearTimer: true)
                   : p.copyWith(timer: timer))
             : p,
+    ];
+  }
+
+  /// Live mode: adds or replaces a poll sent by the server. New polls go
+  /// first, as [create] does.
+  void upsert(Poll poll) {
+    state = byId(poll.id) == null
+        ? [poll, ...state]
+        : [for (final p in state) p.id == poll.id ? poll : p];
+  }
+
+  /// Live mode: the host's full poll list for one room (newest first).
+  void replaceRoom(String roomId, List<Poll> polls) {
+    state = [
+      ...polls,
+      for (final p in state)
+        if (p.roomId != roomId) p,
     ];
   }
 
@@ -323,6 +366,9 @@ class SubmittedVotesNotifier extends Notifier<Map<String, String>> {
     if (state.containsKey(pollId)) return; // one vote per poll
     state = {...state, pollId: optionId};
   }
+
+  /// Live mode: forget local votes (another person or room on this device).
+  void clear() => state = const {};
 }
 
 final submittedVotesProvider =
@@ -335,7 +381,8 @@ final submittedVotesProvider =
 /// MOCK: the server owns this and enforces uniqueness with a constraint.
 class BallotsNotifier extends Notifier<Map<String, Map<String, String>>> {
   @override
-  Map<String, Map<String, String>> build() => MockData.ballots();
+  Map<String, Map<String, String>> build() =>
+      AppConfig.isLive ? const {} : MockData.ballots();
 
   bool hasVoted(String pollId, String participantId) =>
       state[pollId]?.containsKey(participantId) ?? false;
@@ -381,4 +428,37 @@ class ServerClockNotifier extends Notifier<ServerClock> {
 
 final serverClockProvider = NotifierProvider<ServerClockNotifier, ServerClock>(
   ServerClockNotifier.new,
+);
+
+/// Live mode: ids of the rooms this device hosts (it holds their host
+/// token). Host screens list only these; rooms looked up to join are not
+/// "your rooms". Unused with mock data, where every room is the host's.
+class HostedRoomIdsNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void add(String roomId) => state = {...state, roomId};
+
+  void remove(String roomId) => state = {
+    for (final id in state)
+      if (id != roomId) id,
+  };
+}
+
+final hostedRoomIdsProvider =
+    NotifierProvider<HostedRoomIdsNotifier, Set<String>>(
+      HostedRoomIdsNotifier.new,
+    );
+
+/// Live mode: whether this device's room stream is connected.
+enum LiveLink { offline, connecting, connected }
+
+class LiveLinkNotifier extends Notifier<LiveLink> {
+  @override
+  LiveLink build() => LiveLink.offline;
+  void set(LiveLink link) => state = link;
+}
+
+final liveLinkProvider = NotifierProvider<LiveLinkNotifier, LiveLink>(
+  LiveLinkNotifier.new,
 );

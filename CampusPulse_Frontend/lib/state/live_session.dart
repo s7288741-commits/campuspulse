@@ -1,0 +1,759 @@
+import 'dart:async';
+
+import 'package:campuspulse_client/campuspulse_client.dart' as api;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:serverpod_flutter/serverpod_flutter.dart';
+
+import '../core/config/app_config.dart';
+import '../core/validation/validators.dart';
+import '../data/backend/credential_store.dart';
+import '../data/backend/live_mappers.dart';
+import '../data/models.dart';
+import 'actions.dart';
+import 'qa_providers.dart';
+import 'session_providers.dart';
+
+/// A failed server call, with a message that is safe to show as is.
+class LiveError implements Exception {
+  const LiveError(this.message, [this.code]);
+
+  /// Null for network and unexpected failures.
+  final api.CampusPulseErrorCode? code;
+  final String message;
+
+  static const network = LiveError(
+    'Can\u2019t reach the CampusPulse server. Check your connection and '
+    'try again.',
+  );
+
+  factory LiveError.from(api.CampusPulseException e) =>
+      LiveError(_messages[e.code] ?? e.message, e.code);
+
+  static const _messages = {
+    api.CampusPulseErrorCode.roomNotFound:
+        'We couldn\u2019t find that room. Check the code and try again.',
+    api.CampusPulseErrorCode.roomEnded: 'This room has ended.',
+    api.CampusPulseErrorCode.nicknameTaken:
+        'Someone is already using that nickname.',
+    api.CampusPulseErrorCode.unauthorized:
+        'Your session for this room has expired. Join again with the code.',
+    api.CampusPulseErrorCode.forbidden: 'You can\u2019t do that in this room.',
+    api.CampusPulseErrorCode.votingClosed:
+        'Voting has closed, so your answer wasn\u2019t counted.',
+    api.CampusPulseErrorCode.votingPaused:
+        'The host paused the timer. You can vote when it resumes.',
+    api.CampusPulseErrorCode.alreadyVoted:
+        'You\u2019ve already voted in this poll.',
+    api.CampusPulseErrorCode.duplicateQuestion:
+        'Someone already asked that. Upvote it instead.',
+    api.CampusPulseErrorCode.tooManyPending:
+        'You have 3 questions waiting for the host. Ask more once they\u2019re '
+        'answered.',
+    api.CampusPulseErrorCode.alreadyUpvoted: 'You already upvoted that.',
+    api.CampusPulseErrorCode.ownQuestion:
+        'You can\u2019t upvote your own question.',
+    api.CampusPulseErrorCode.pinLimitReached:
+        'You can pin up to 3 questions. Unpin one first.',
+    api.CampusPulseErrorCode.invalidModeration:
+        'That change isn\u2019t allowed for this question right now.',
+    api.CampusPulseErrorCode.invalidPollTransition:
+        'That poll has already moved on.',
+  };
+
+  @override
+  String toString() => 'LiveError(${code?.name ?? 'network'})';
+}
+
+class _Access {
+  const _Access(this.code, this.token, this.role);
+  final String code;
+  final String token;
+  final api.ViewerRole role;
+}
+
+/// The app's connection to the CampusPulse server (live mode only).
+///
+/// It mirrors what the server sends into the same providers the screens
+/// already read, so each screen works the same with mock or live data.
+/// One room stream is open at a time: the room in [currentRoomIdProvider].
+/// The server is always the authority; this class never decides an
+/// outcome itself, it only shows what the server said.
+class LiveSession {
+  /// [client] is for tests (a plain client without the Flutter
+  /// connectivity plugin); the app uses the default.
+  LiveSession(this._ref, {api.Client? client, CredentialStore? store})
+    : _store = store ?? CredentialStore(),
+      client =
+          client ??
+          (api.Client(
+            AppConfig.serverUrl.endsWith('/')
+                ? AppConfig.serverUrl
+                : '${AppConfig.serverUrl}/',
+          )..connectivityMonitor = FlutterConnectivityMonitor());
+
+  final Ref _ref;
+  final api.Client client;
+  final CredentialStore _store;
+  final Map<String, _Access> _access = {};
+  final Set<String> _myUpvotes = {};
+  final Set<String> _endedRooms = {};
+
+  StreamSubscription<api.RoomEvent>? _sub;
+  String? _streamRoomId;
+  Timer? _retry;
+  int _attempt = 0;
+  bool _disposed = false;
+
+  // ------------------------------------------------------------ helpers --
+
+  Future<T> _call<T>(Future<T> Function() request) async {
+    try {
+      return await request();
+    } on api.CampusPulseException catch (e) {
+      throw LiveError.from(e);
+    } catch (_) {
+      throw LiveError.network;
+    }
+  }
+
+  _Access _need(String roomId) {
+    final a = _access[roomId];
+    if (a == null) {
+      throw LiveError.from(
+        api.CampusPulseException(
+          code: api.CampusPulseErrorCode.unauthorized,
+          message: 'No session for this room on this device.',
+        ),
+      );
+    }
+    return a;
+  }
+
+  int _int(String id) => int.parse(id);
+
+  bool isHost(String roomId) => _access[roomId]?.role == api.ViewerRole.host;
+
+  // ------------------------------------------------------- host: rooms --
+
+  /// Creates a room; this device becomes its host.
+  Future<Room> createRoom(String name, String description) async {
+    final created = await _call(
+      () => client.room.createRoom(
+        Validators.normalize(name),
+        description: description.trim().isEmpty
+            ? null
+            : Validators.normalize(description),
+      ),
+    );
+    final info = created.state.room;
+    await _store.saveHosted(
+      HostedRoomCredential(roomCode: info.roomCode, token: created.hostToken),
+    );
+    final roomId = LiveMappers.id(info.roomId);
+    _access[roomId] = _Access(
+      info.roomCode,
+      created.hostToken,
+      api.ViewerRole.host,
+    );
+    _ref.read(hostedRoomIdsProvider.notifier).add(roomId);
+    _applyState(created.state);
+    return _ref.read(roomsProvider.notifier).byId(roomId)!;
+  }
+
+  /// Loads every room this device hosts (after a reload). Rooms the server
+  /// no longer accepts the token for are forgotten.
+  Future<void> restoreHostedRooms() async {
+    for (final c in await _store.hostedRooms()) {
+      try {
+        final state = await _call(
+          () => client.room.getRoomState(c.roomCode, c.token),
+        );
+        final roomId = LiveMappers.id(state.room.roomId);
+        _access[roomId] = _Access(c.roomCode, c.token, api.ViewerRole.host);
+        _ref.read(hostedRoomIdsProvider.notifier).add(roomId);
+        _applyState(state);
+        // The host may already be looking at this room.
+        if (_ref.read(currentRoomIdProvider) == roomId) follow(roomId);
+      } on LiveError catch (e) {
+        if (e.code == api.CampusPulseErrorCode.unauthorized ||
+            e.code == api.CampusPulseErrorCode.roomNotFound) {
+          await _store.forgetHosted(c.roomCode);
+        }
+        // Network trouble: keep the credential and try on the next visit.
+      }
+    }
+  }
+
+  // ------------------------------------------------ participant: rooms --
+
+  /// Looks a room up by code without joining (shows its name first).
+  Future<Room> previewRoom(String code) async {
+    final info = await _call(() => client.room.previewRoom(code));
+    final room = LiveMappers.room(info);
+    _ref.read(roomsProvider.notifier).upsert(room);
+    return room;
+  }
+
+  /// Rejoins with a token saved on this device, if there is one.
+  /// Returns the room id, or null when there is nothing to resume.
+  Future<String?> resume(String code) async {
+    final saved = await _store.joined(code.trim().toUpperCase());
+    if (saved == null) return null;
+    try {
+      final state = await _call(
+        () => client.room.getRoomState(saved.roomCode, saved.token),
+      );
+      if (state.room.status == api.RoomStatus.ended) return null;
+      return _enterAsParticipant(
+        state,
+        saved.roomCode,
+        saved.token,
+        saved.participantId,
+        saved.nickname,
+      );
+    } on LiveError catch (e) {
+      if (e.code != null) await _store.forgetJoined(saved.roomCode);
+      return null;
+    }
+  }
+
+  Future<String> joinRoom(String code, String nickname) async {
+    final joined = await _call(
+      () => client.room.joinRoom(code, Validators.normalize(nickname)),
+    );
+    final info = joined.state.room;
+    final me = joined.state.participants
+        .where((p) => p.participantId == joined.participantId)
+        .firstOrNull;
+    await _store.saveJoined(
+      JoinedRoomCredential(
+        roomCode: info.roomCode,
+        token: joined.participantToken,
+        participantId: joined.participantId,
+        nickname: me?.nickname ?? nickname,
+      ),
+    );
+    return _enterAsParticipant(
+      joined.state,
+      info.roomCode,
+      joined.participantToken,
+      joined.participantId,
+      me?.nickname ?? nickname,
+    );
+  }
+
+  String _enterAsParticipant(
+    api.RoomState state,
+    String code,
+    String token,
+    int participantId,
+    String nickname,
+  ) {
+    final roomId = LiveMappers.id(state.room.roomId);
+    _access[roomId] = _Access(code, token, api.ViewerRole.participant);
+    _myUpvotes.clear();
+    _ref.read(submittedVotesProvider.notifier).clear();
+    _applyState(state);
+    _ref
+        .read(currentParticipantIdProvider.notifier)
+        .set(LiveMappers.id(participantId));
+    _ref.read(nicknameProvider.notifier).set(nickname);
+    _ref.read(currentRoomIdProvider.notifier).set(roomId);
+    _ref.read(roleProvider.notifier).set(UserRole.participant);
+    return roomId;
+  }
+
+  /// Leaving only forgets the room on this device (the server keeps the
+  /// person in the room's history; there is no "leave" endpoint).
+  Future<void> leave(String roomId) async {
+    final a = _access.remove(roomId);
+    if (_streamRoomId == roomId) _disconnect();
+    if (a != null) await _store.forgetJoined(a.code);
+  }
+
+  // -------------------------------------------------------------- polls --
+
+  Future<Poll> launchPoll({
+    required String roomId,
+    required String question,
+    required List<String> options,
+    int? durationSeconds,
+  }) async {
+    final a = _need(roomId);
+    final info = await _call(
+      () => client.poll.launchPoll(
+        a.code,
+        a.token,
+        Validators.normalize(question),
+        [for (final o in options) Validators.normalize(o)],
+        durationSeconds: durationSeconds,
+      ),
+    );
+    final poll = _upsertPoll(_int(roomId), info, totalVotes: 0);
+    _markRoomLive(roomId);
+    _ref.read(currentPollIdProvider.notifier).set(poll.id);
+    return poll;
+  }
+
+  Future<void> endPoll(Poll poll) => _pollChange(
+    poll,
+    (a) => client.poll.endPoll(a.code, a.token, _int(poll.id)),
+  );
+
+  Future<void> pauseTimer(Poll poll) => _pollChange(
+    poll,
+    (a) => client.poll.pauseTimer(a.code, a.token, _int(poll.id)),
+  );
+
+  Future<void> resumeTimer(Poll poll) => _pollChange(
+    poll,
+    (a) => client.poll.resumeTimer(a.code, a.token, _int(poll.id)),
+  );
+
+  Future<void> startTimer(Poll poll, int seconds) => _pollChange(
+    poll,
+    (a) => client.poll.startTimer(a.code, a.token, _int(poll.id), seconds),
+  );
+
+  Future<void> _pollChange(
+    Poll poll,
+    Future<api.PollInfo> Function(_Access a) request,
+  ) async {
+    final a = _need(poll.roomId);
+    final info = await _call(() => request(a));
+    _upsertPoll(_int(poll.roomId), info);
+  }
+
+  Future<void> revealResults(Poll poll) async {
+    final a = _need(poll.roomId);
+    final results = await _call(
+      () => client.poll.revealResults(a.code, a.token, _int(poll.id)),
+    );
+    _applyResults(poll.id, results, status: PollStatus.revealed);
+  }
+
+  /// One vote; the server decides whether it counts.
+  Future<VoteResult> submitVote(Poll poll, String optionId) async {
+    final a = _need(poll.roomId);
+    try {
+      final receipt = await _call(
+        () => client.poll.submitVote(
+          a.code,
+          a.token,
+          _int(poll.id),
+          _int(optionId),
+        ),
+      );
+      _ref.read(submittedVotesProvider.notifier).submit(poll.id, optionId);
+      _raiseTotal(poll.id, receipt.totalVotes);
+      return VoteResult.accepted;
+    } on LiveError catch (e) {
+      return switch (e.code) {
+        api.CampusPulseErrorCode.votingClosed ||
+        api.CampusPulseErrorCode.pollNotActive => VoteResult.closed,
+        api.CampusPulseErrorCode.votingPaused => VoteResult.paused,
+        api.CampusPulseErrorCode.alreadyVoted => VoteResult.alreadyVoted,
+        api.CampusPulseErrorCode.invalidOption => VoteResult.invalidOption,
+        _ => throw e,
+      };
+    }
+  }
+
+  Future<void> endRoom(String roomId) async {
+    final a = _need(roomId);
+    final state = await _call(() => client.room.endRoom(a.code, a.token));
+    _applyState(state);
+  }
+
+  // ---------------------------------------------------------------- Q&A --
+
+  Future<QuestionSubmitResult> submitQuestion(
+    String roomId,
+    String text,
+  ) async {
+    final a = _need(roomId);
+    try {
+      final q = await _call(
+        () => client.qa.submitQuestion(
+          a.code,
+          a.token,
+          Validators.normalize(text),
+        ),
+      );
+      _upsertQuestion(_int(roomId), q);
+      return QuestionSubmitResult.accepted;
+    } on LiveError catch (e) {
+      return switch (e.code) {
+        api.CampusPulseErrorCode.invalidInput => QuestionSubmitResult.invalid,
+        api.CampusPulseErrorCode.duplicateQuestion =>
+          QuestionSubmitResult.duplicate,
+        api.CampusPulseErrorCode.tooManyPending =>
+          QuestionSubmitResult.tooManyPending,
+        _ => throw e,
+      };
+    }
+  }
+
+  Future<void> upvoteQuestion(Question question) async {
+    final a = _need(question.roomId);
+    final q = await _call(
+      () => client.qa.upvoteQuestion(a.code, a.token, _int(question.id)),
+    );
+    _myUpvotes.add(question.id);
+    _upsertQuestion(_int(question.roomId), q);
+  }
+
+  Future<void> moderateQuestion(
+    Question question,
+    ModerationAction action,
+  ) async {
+    final a = _need(question.roomId);
+    final serverAction = switch (action) {
+      ModerationAction.approve => api.QuestionAction.approve,
+      ModerationAction.reject => api.QuestionAction.reject,
+      ModerationAction.hide => api.QuestionAction.hideQuestion,
+      ModerationAction.answer => api.QuestionAction.answer,
+      ModerationAction.pin =>
+        question.pinned ? api.QuestionAction.unpin : api.QuestionAction.pin,
+    };
+    final q = await _call(
+      () => client.qa.moderateQuestion(
+        a.code,
+        a.token,
+        _int(question.id),
+        serverAction,
+      ),
+    );
+    _upsertQuestion(_int(question.roomId), q);
+  }
+
+  // ------------------------------------------------------------- stream --
+
+  /// Opens the stream of [roomId] (closing any other), or closes it when
+  /// [roomId] is null or not a room this device holds a token for.
+  void follow(String? roomId) {
+    if (roomId == _streamRoomId && (_sub != null || _retry != null)) return;
+    _disconnect();
+    if (roomId == null || !_access.containsKey(roomId)) return;
+    _streamRoomId = roomId;
+    _attempt = 0;
+    _open();
+  }
+
+  void _open() {
+    final roomId = _streamRoomId;
+    final a = roomId == null ? null : _access[roomId];
+    if (a == null || _disposed) return;
+    _ref.read(liveLinkProvider.notifier).set(LiveLink.connecting);
+    _sub = client.room
+        .streamRoom(a.code, a.token)
+        .listen(
+          _onEvent,
+          onError: (Object e) => _onClosed(roomId!, e),
+          onDone: () => _onClosed(roomId!, null),
+          cancelOnError: true,
+        );
+  }
+
+  void _onClosed(String roomId, Object? error) {
+    _sub = null;
+    if (_disposed || _streamRoomId != roomId) return;
+    _ref.read(liveLinkProvider.notifier).set(LiveLink.offline);
+    if (_endedRooms.contains(roomId)) return; // closed for good
+    if (error is api.CampusPulseException &&
+        (error.code == api.CampusPulseErrorCode.unauthorized ||
+            error.code == api.CampusPulseErrorCode.roomNotFound)) {
+      return; // the credential is no longer valid: do not retry
+    }
+    // Back off 1, 2, 4, 8 then every 10 seconds. The next snapshot
+    // replaces anything missed while disconnected.
+    final seconds = _attempt >= 4 ? 10 : 1 << _attempt;
+    _attempt++;
+    _retry = Timer(Duration(seconds: seconds), () {
+      _retry = null;
+      _open();
+    });
+  }
+
+  void _disconnect() {
+    _retry?.cancel();
+    _retry = null;
+    unawaited(_sub?.cancel());
+    _sub = null;
+    _streamRoomId = null;
+    if (!_disposed) _ref.read(liveLinkProvider.notifier).set(LiveLink.offline);
+  }
+
+  void dispose() {
+    _disposed = true;
+    _retry?.cancel();
+    unawaited(_sub?.cancel());
+    client.close();
+  }
+
+  void _onEvent(api.RoomEvent e) {
+    if (_disposed) return;
+    final roomId = e.roomId;
+    final rid = LiveMappers.id(roomId);
+    switch (e.type) {
+      case api.RoomEventType.snapshot:
+        _attempt = 0;
+        _ref.read(liveLinkProvider.notifier).set(LiveLink.connected);
+        if (e.state != null) _applyState(e.state!);
+      case api.RoomEventType.participantJoined:
+        if (e.participant != null) {
+          _ref
+              .read(participantsProvider.notifier)
+              .upsert(LiveMappers.participant(roomId, e.participant!));
+        }
+      case api.RoomEventType.pollCreated ||
+          api.RoomEventType.pollClosed ||
+          api.RoomEventType.pollTimerChanged:
+        if (e.poll != null) _upsertPoll(roomId, e.poll!);
+      case api.RoomEventType.pollStarted:
+        if (e.poll != null) {
+          _upsertPoll(roomId, e.poll!, totalVotes: e.totalVotes ?? 0);
+          _markRoomLive(rid);
+        }
+      case api.RoomEventType.voteCountChanged:
+        final pollId = e.pollId;
+        if (pollId == null) break;
+        if (e.results != null) {
+          _applyResults(LiveMappers.id(pollId), e.results!);
+        } else {
+          _raiseTotal(LiveMappers.id(pollId), e.totalVotes ?? 0);
+        }
+      case api.RoomEventType.resultsRevealed:
+        if (e.poll != null) {
+          _upsertPoll(roomId, e.poll!, results: e.results);
+        }
+      case api.RoomEventType.questionSubmitted ||
+          api.RoomEventType.questionChanged:
+        if (e.question != null) _upsertQuestion(roomId, e.question!);
+      case api.RoomEventType.questionRemoved:
+        if (e.questionId != null) {
+          _ref
+              .read(questionsProvider.notifier)
+              .remove(LiveMappers.id(e.questionId!));
+        }
+      case api.RoomEventType.roomEnded:
+        _endedRooms.add(rid);
+        if (e.room != null) _upsertRoom(e.room!);
+    }
+  }
+
+  // ------------------------------------------------- applying server data --
+
+  void _applyState(api.RoomState s) {
+    final roomId = s.room.roomId;
+    final rid = LiveMappers.id(roomId);
+    if (s.room.status == api.RoomStatus.ended) _endedRooms.add(rid);
+    _ref
+        .read(roomsProvider.notifier)
+        .upsert(
+          LiveMappers.room(s.room, participantCount: s.participants.length),
+        );
+    _ref.read(participantsProvider.notifier).replaceRoom(rid, [
+      for (final p in s.participants) LiveMappers.participant(roomId, p),
+    ]);
+
+    final current = s.currentPoll;
+    final allPolls = s.polls;
+    if (allPolls != null) {
+      // Host: every poll, oldest first from the server; the app lists the
+      // newest first. Counts this device already has are kept.
+      final known = {
+        for (final p in _ref.read(pollsProvider))
+          if (p.roomId == rid) p.id: p,
+      };
+      final mapped = [
+        for (final info in allPolls.reversed)
+          LiveMappers.merge(
+            known[LiveMappers.id(info.pollId)],
+            LiveMappers.poll(
+              roomId,
+              info,
+              results: info.pollId == current?.pollId
+                  ? s.currentPollResults
+                  : null,
+              totalVotes: info.pollId == current?.pollId
+                  ? s.currentPollTotalVotes
+                  : null,
+            ),
+            hasCounts: info.pollId == current?.pollId,
+          ),
+      ];
+      _ref.read(pollsProvider.notifier).replaceRoom(rid, mapped);
+      unawaited(_loadPastResults(rid, s.room.roomCode, allPolls, current));
+    } else if (current != null) {
+      _upsertPoll(
+        roomId,
+        current,
+        results: s.currentPollResults,
+        totalVotes: s.currentPollTotalVotes,
+      );
+    }
+    if (current != null) {
+      _ref
+          .read(currentPollIdProvider.notifier)
+          .set(LiveMappers.id(current.pollId));
+      final mine = s.viewerVoteOptionId;
+      if (mine != null) {
+        _ref
+            .read(submittedVotesProvider.notifier)
+            .submit(LiveMappers.id(current.pollId), LiveMappers.id(mine));
+      }
+    }
+
+    for (final q in s.questions) {
+      if (q.viewerUpvoted ?? false) {
+        _myUpvotes.add(LiveMappers.id(q.questionId));
+      }
+    }
+    _ref.read(questionsProvider.notifier).replaceRoom(rid, [
+      for (final q in s.questions)
+        LiveMappers.question(
+          roomId,
+          q,
+          knownUpvoted: _myUpvotes.contains(LiveMappers.id(q.questionId)),
+        ),
+    ]);
+  }
+
+  /// Host after a reload: counts of the earlier polls (the snapshot only
+  /// carries the current poll's counts).
+  Future<void> _loadPastResults(
+    String rid,
+    String code,
+    List<api.PollInfo> polls,
+    api.PollInfo? current,
+  ) async {
+    final a = _access[rid];
+    if (a == null || a.role != api.ViewerRole.host) return;
+    for (final info in polls) {
+      if (info.status == api.PollStatus.draft) continue;
+      if (info.pollId == current?.pollId) continue;
+      try {
+        final results = await _call(
+          () => client.poll.getPollResults(code, a.token, info.pollId),
+        );
+        _applyResults(LiveMappers.id(info.pollId), results);
+      } on LiveError {
+        // Leave that poll's counts as they are; the next snapshot retries.
+      }
+    }
+  }
+
+  void _upsertRoom(api.RoomInfo info) {
+    final rid = LiveMappers.id(info.roomId);
+    final known = _ref.read(roomsProvider.notifier).byId(rid);
+    final people = _ref.read(participantsForRoomProvider(rid)).length;
+    _ref
+        .read(roomsProvider.notifier)
+        .upsert(
+          LiveMappers.room(
+            info,
+            participantCount: known?.participantCount ?? people,
+          ),
+        );
+  }
+
+  void _markRoomLive(String roomId) {
+    final room = _ref.read(roomsProvider.notifier).byId(roomId);
+    if (room != null && room.status == RoomStatus.waiting) {
+      _ref.read(roomsProvider.notifier).setStatus(roomId, RoomStatus.live);
+    }
+  }
+
+  Poll _upsertPoll(
+    int roomId,
+    api.PollInfo info, {
+    api.PollResults? results,
+    int? totalVotes,
+  }) {
+    final timer = info.timer;
+    if (timer != null) {
+      _ref.read(serverClockProvider.notifier).sync(timer.serverNow);
+    }
+    final polls = _ref.read(pollsProvider.notifier);
+    final merged = LiveMappers.merge(
+      polls.byId(LiveMappers.id(info.pollId)),
+      LiveMappers.poll(roomId, info, results: results, totalVotes: totalVotes),
+      hasCounts: results != null,
+    );
+    polls.upsert(merged);
+    return merged;
+  }
+
+  /// Per-option counts the viewer may see. Older counts (out-of-order
+  /// events) never replace newer ones.
+  void _applyResults(
+    String pollId,
+    api.PollResults results, {
+    PollStatus? status,
+  }) {
+    final polls = _ref.read(pollsProvider.notifier);
+    final known = polls.byId(pollId);
+    if (known == null) return;
+    if (results.totalVotes < known.totalVotes && status == null) return;
+    final counts = {
+      for (final o in results.options) LiveMappers.id(o.optionId): o.votes,
+    };
+    polls.upsert(
+      known.copyWith(
+        status: status,
+        reportedTotal: results.totalVotes,
+        options: [
+          for (final o in known.options)
+            o.copyWith(votes: counts[o.id] ?? o.votes),
+        ],
+      ),
+    );
+  }
+
+  void _raiseTotal(String pollId, int total) {
+    final polls = _ref.read(pollsProvider.notifier);
+    final known = polls.byId(pollId);
+    if (known == null || total <= known.totalVotes) return;
+    polls.upsert(known.copyWith(reportedTotal: total));
+  }
+
+  void _upsertQuestion(int roomId, api.QuestionInfo q) {
+    final id = LiveMappers.id(q.questionId);
+    if (q.viewerUpvoted ?? false) _myUpvotes.add(id);
+    _ref
+        .read(questionsProvider.notifier)
+        .upsert(
+          LiveMappers.question(
+            roomId,
+            q,
+            knownUpvoted: _myUpvotes.contains(id),
+          ),
+        );
+  }
+}
+
+/// The live connection. Read it only when [AppConfig.isLive] is true.
+final liveSessionProvider = Provider<LiveSession>(startLiveSession);
+
+/// Builds a [LiveSession] and wires it to the app state. Tests pass their
+/// own [client] through `liveSessionProvider.overrideWith`.
+LiveSession startLiveSession(
+  Ref ref, {
+  api.Client? client,
+  CredentialStore? store,
+}) {
+  final session = LiveSession(ref, client: client, store: store);
+  ref.onDispose(session.dispose);
+  // Follow whichever room the person is looking at. Not during this
+  // build: providers may not change other providers while being built.
+  ref.listen<String?>(
+    currentRoomIdProvider,
+    (_, roomId) => session.follow(roomId),
+  );
+  Future.microtask(() {
+    session.follow(ref.read(currentRoomIdProvider));
+    unawaited(session.restoreHostedRooms());
+  });
+  return session;
+}

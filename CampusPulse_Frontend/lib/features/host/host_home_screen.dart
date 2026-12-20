@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -15,7 +16,12 @@ class HostHomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rooms = ref.watch(roomsProvider);
+    // Live mode: only rooms this device hosts, not rooms looked up to join.
+    final hosted = ref.watch(hostedRoomIdsProvider);
+    final rooms = [
+      for (final r in ref.watch(roomsProvider))
+        if (!AppConfig.isLive || hosted.contains(r.id)) r,
+    ];
     final polls = ref.watch(pollsProvider);
     final active = rooms.where((r) => r.status != RoomStatus.ended).toList();
     final past = rooms.where((r) => r.status == RoomStatus.ended).toList();

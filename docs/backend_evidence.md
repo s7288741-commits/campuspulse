@@ -519,7 +519,9 @@ unpinned, Bob's list is empty. Bob's stream: `snapshot > questionChanged ×3 > q
 Leaderboard and session analytics from the handoff: not built on the server (the brief excludes complex
 analytics). The frontend keeps them as local, clearly labelled features.
 
-## Phase 5c (server part) — room preview and description ✅
+## Phase 5c — the Flutter frontend talks to the real server ✅
+
+### Server part 1: room preview and description
 
 The frontend shows the room's name before a participant picks a nickname, and lets the host add a short
 description. Two small server additions support that:
@@ -531,4 +533,67 @@ description. Two small server additions support that:
 | Check | Result |
 |---|---|
 | `room_preview_test.dart` (5): description optional/trimmed/returned; too long or unsafe refused; preview JSON has exactly `roomId, roomCode, roomName, description, status, createdAt`; unknown/malformed code; ended room shows `ended` | ✅ pass |
-| **Total `dart test`** | ✅ **206/206 passed**; `dart format`: 0 changed; `dart analyze`: no issues |
+| **Total `dart test`** | ✅ **206/206 passed** (at that point); `dart format`: 0 changed; `dart analyze`: no issues |
+
+### Server part 2: results of earlier polls, and nicknames without case
+- `getPollResults(roomCode, token, pollId)`: read-only counts of one poll. The host may read any poll
+  (so a reloaded host page can rebuild poll history); a participant only a revealed one (`forbidden`
+  otherwise, the same rule as the stream). Works after the room ended.
+- **Found by the live frontend test:** `joinRoom` accepted `ada` while `Ada` was already in the room (the
+  unique index was on the exact nickname). Now a lower-case `nicknameKey` column carries the unique index,
+  so the rule holds even when people join at the same instant. Migration `20261220134401897`:
+  `DROP INDEX "participant_room_nickname_unique_idx"; ALTER TABLE "participant" ADD COLUMN "nicknameKey" text;
+  CREATE UNIQUE INDEX "participant_room_nickname_key_unique_idx" ON "participant" ("roomId", "nicknameKey");`
+  (rows from before have a NULL key; PostgreSQL never treats NULLs as duplicates, so the migration cannot fail
+  on old data).
+
+| Check | Result |
+|---|---|
+| `poll_results_read_test.dart` (6): host live counts; host reads an earlier closed poll; participant `forbidden` until revealed; readable after the end; another room's poll is `pollNotFound` and its host token `unauthorized`; bad token or code | ✅ pass |
+| Nicknames: `ada`, `ADA`, ` aDa ` refused after `Ada`; the typed spelling is kept | ✅ pass |
+| Race: 6 people join as `Sam`/`sam`/`SAM`/… at once, 10 rounds → exactly one joins, 5 × `nicknameTaken` | ✅ pass |
+| **Total `dart test`** | ✅ **214/214 passed**; `dart format`: 0 changed; `dart analyze --fatal-infos`: no issues |
+
+| Deliberate bug | Result |
+|---|---|
+| G1 participants may read unrevealed results | ✅ caught |
+| N1 nickname key not lower-cased | ✅ caught (case test and the race) |
+| N2 the new constraint not mapped to `nicknameTaken` | ✅ caught |
+
+### Frontend part: `CampusPulse_Frontend` in live mode
+Built with `--dart-define=CAMPUSPULSE_SERVER=<url>` the app runs against the server; without it, it runs on the
+original sample data, unchanged (its 47 tests still pass). The frontend joined the Dart workspace so it uses the
+generated `campuspulse_client`.
+
+- `lib/state/live_session.dart` calls the endpoints and follows one room stream (the room on screen), with
+  reconnect (1, 2, 4, 8, then every 10 s; the next snapshot replaces anything missed) and no reconnect after
+  `roomEnded` or a rejected token. It mirrors server data into the providers the screens already read.
+- `lib/data/backend/live_mappers.dart`: server types → app models. A newer message never wipes counts the
+  viewer was allowed to see, and a lower vote total never replaces a higher one (out-of-order events).
+- `lib/data/backend/credential_store.dart`: tokens stay on the device (shared_preferences); never logged or shown.
+- Privacy: the host sees "N of M still to vote. Names stay private." The per-person "Voted / Waiting" pill
+  is hidden in live mode because the server never says who voted.
+- Leaderboard and analytics stay local demo features with an on-screen "Demo feature: not connected to the
+  live server" label (agreed scope).
+- Aligned with the server: at most 6 poll options (the frontend allowed 8); text is normalised before sending
+  (a line break in a description becomes a space). The demo-room shortcut and the simulated audience are off
+  in live mode.
+
+| Check | Result |
+|---|---|
+| `flutter analyze` (frontend) | ✅ no issues |
+| `flutter test` (sample-data mode) | ✅ 47/47 passed (the live test skips itself without a server) |
+| `test/live/live_session_test.dart` against the real server: host + Ada + Bob in separate app states. Create (normalised text) → preview (unknown code refused) → join, `nicknameTaken` for `ada` → launch a 60 s poll (participants see it live, ~60 s left on the server clock) → votes, `alreadyVoted`, participants get only the total, host counts → pause (`votingPaused`, host keeps its counts) → resume → Q&A pending/duplicate/approve/upvote/`ownQuestion`/`alreadyUpvoted`/pin/hide → reveal → second poll → host page reload (rooms and earlier counts restored through `getPollResults`) → Ada reload (rejoins with her saved token, her vote known) → end room (no reconnect afterwards, `roomEnded` for later calls) | ✅ passed |
+| Deliberate bugs in the live layer: L1 `questionRemoved` ignored; L2 earlier results not loaded after reload; L3 counts dropped on a timer change | ✅ all caught (L3 was missed at first; the test gained the check that catches it) |
+
+**Browser walkthrough** (release web build in live mode, Chromium, three separate browser contexts, real server),
+14/14 steps passed and 0 browser console errors: room created (0 joined, no fake arrivals) → Ada and Bob see
+the room name, join, no demo-room shortcut → host sees "2 joined" live → timed poll launched, both phones move to
+it → host "2 of 2 still to vote", then "1 of 2" after Ada's vote → Ada "2 of 2 have voted" → reveal; both see
+"The room chose: Fruit", 2 people voted → Ada's question reaches the host as pending, not Bob → approve → Bob
+sees it → Bob upvotes, Ada sees 1 upvote → leaderboard shows the demo label → end room; both see "This room has
+ended" → after a full page reload the host's room is listed again.
+
+**CI:** Flutter pinned to 3.50.3 (Dart 3.14.3, which the frontend needs); CI now also runs `flutter analyze`
+and `flutter test` for `CampusPulse_Frontend`.
+

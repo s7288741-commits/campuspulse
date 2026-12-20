@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -11,6 +12,7 @@ import '../../core/utils/room_links.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/mock/mock_data.dart';
 import '../../data/models.dart';
+import '../../state/live_session.dart';
 import '../../state/session_providers.dart';
 
 enum _ScanState { scanning, denied, identified, invalid }
@@ -54,6 +56,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   void _onCode(String? raw) {
     if (_handled) return;
     final code = RoomLinks.parseCode(raw);
+    if (AppConfig.isLive) {
+      _onCodeLive(code);
+      return;
+    }
     final room = code == null
         ? null
         : ref.read(roomsProvider.notifier).byCode(code);
@@ -68,6 +74,37 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       _state = _ScanState.identified;
     });
     // Let the "room found" moment land before moving on.
+    Future<void>.delayed(const Duration(milliseconds: 1100), () {
+      if (mounted) context.go(AppRoutes.joinIdentity);
+    });
+  }
+
+  /// Live mode: the server confirms the room before the nickname step.
+  Future<void> _onCodeLive(String? code) async {
+    if (code == null) {
+      setState(() => _state = _ScanState.invalid);
+      return;
+    }
+    _handled = true; // one lookup at a time
+    Room? room;
+    try {
+      room = await ref.read(liveSessionProvider).previewRoom(code);
+    } on LiveError {
+      room = null;
+    }
+    if (!mounted) return;
+    if (room == null || room.status == RoomStatus.ended) {
+      setState(() {
+        _handled = false;
+        _state = _ScanState.invalid;
+      });
+      return;
+    }
+    ref.read(pendingRoomCodeProvider.notifier).set(room.code);
+    setState(() {
+      _found = room;
+      _state = _ScanState.identified;
+    });
     Future<void>.delayed(const Duration(milliseconds: 1100), () {
       if (mounted) context.go(AppRoutes.joinIdentity);
     });
@@ -133,8 +170,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             _ScanState.denied => _Denied(
               key: const ValueKey('denied'),
               onRetry: _retry,
-              onDemo: () =>
-                  _onCode(RoomLinks.joinLink(MockData.sampleRoomCode)),
+              onDemo: AppConfig.isLive
+                  ? null
+                  : () => _onCode(RoomLinks.joinLink(MockData.sampleRoomCode)),
             ),
             _ScanState.identified => _Identified(
               key: const ValueKey('found'),
@@ -170,12 +208,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    SecondaryButton(
-                      label: 'Demo: simulate a scan',
-                      icon: Icons.auto_awesome_rounded,
-                      onPressed: () =>
-                          _onCode(RoomLinks.joinLink(MockData.sampleRoomCode)),
-                    ),
+                    if (!AppConfig.isLive)
+                      SecondaryButton(
+                        label: 'Demo: simulate a scan',
+                        icon: Icons.auto_awesome_rounded,
+                        onPressed: () => _onCode(
+                          RoomLinks.joinLink(MockData.sampleRoomCode),
+                        ),
+                      ),
                     GhostButton(
                       label: 'Enter code instead',
                       onPressed: () => context.go(AppRoutes.join),
@@ -194,7 +234,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 class _Denied extends StatelessWidget {
   const _Denied({super.key, required this.onRetry, required this.onDemo});
   final VoidCallback onRetry;
-  final VoidCallback onDemo;
+  final VoidCallback? onDemo;
 
   @override
   Widget build(BuildContext context) => FeedbackPanel(
@@ -205,7 +245,8 @@ class _Denied extends StatelessWidget {
         onPressed: () => context.go(AppRoutes.join),
       ),
       SecondaryButton(label: 'Try again', onPressed: onRetry),
-      GhostButton(label: 'Demo: simulate a scan', onPressed: onDemo),
+      if (onDemo != null)
+        GhostButton(label: 'Demo: simulate a scan', onPressed: onDemo),
     ],
   );
 }

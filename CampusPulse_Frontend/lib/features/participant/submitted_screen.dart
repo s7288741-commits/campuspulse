@@ -1,3 +1,5 @@
+import '../../core/config/app_config.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,7 +77,10 @@ class _SubmittedState extends ConsumerState<_Submitted> {
     final poll = widget.poll;
     final answerId = ref.watch(submittedVotesProvider)[poll.id];
     final people = ref.watch(participantsForRoomProvider(room.id));
-    final voted = people.where((p) => p.hasVoted).length;
+    // Live mode: the server sends only a total, never who voted.
+    final voted = AppConfig.isLive
+        ? poll.totalVotes
+        : people.where((p) => p.hasVoted).length;
 
     // No recorded vote (direct visit): send them to vote.
     if (answerId == null) {

@@ -2,12 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:campuspulse_client/campuspulse_client.dart' as api;
+
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/validation/validators.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
+import '../../state/live_session.dart';
 import '../../state/session_providers.dart';
 
 class IdentityScreen extends ConsumerStatefulWidget {
@@ -49,6 +53,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       _error = null;
       _loading = true;
     });
+    if (AppConfig.isLive) return _joinLive(room);
     await Future<void>.delayed(const Duration(milliseconds: 600));
     if (!mounted) return;
     // The room may have ended while the request was in flight.
@@ -66,6 +71,28 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     ref.read(currentRoomIdProvider.notifier).set(room.id);
     ref.read(roleProvider.notifier).set(UserRole.participant);
     context.go(AppRoutes.participantWaiting(room.id));
+  }
+
+  /// Live mode: the server checks the nickname and the room, and returns
+  /// this device's participant token (kept on the device only).
+  Future<void> _joinLive(Room room) async {
+    try {
+      final roomId = await ref
+          .read(liveSessionProvider)
+          .joinRoom(room.code, _nickname.text);
+      if (!mounted) return;
+      context.go(AppRoutes.participantWaiting(roomId));
+    } on LiveError catch (e) {
+      if (!mounted) return;
+      if (e.code == api.CampusPulseErrorCode.roomEnded) {
+        // The page then shows "This room has ended".
+        ref.read(roomsProvider.notifier).setStatus(room.id, RoomStatus.ended);
+      }
+      setState(() {
+        _loading = false;
+        _error = e.message;
+      });
+    }
   }
 
   @override

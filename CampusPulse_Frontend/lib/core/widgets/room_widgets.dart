@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../config/app_config.dart';
 import '../../data/models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -181,7 +182,8 @@ class ParticipantTile extends StatelessWidget {
               ],
             ),
           ),
-          if (showVoteState)
+          // Live mode: the server never says who voted, only how many.
+          if (showVoteState && !AppConfig.isLive)
             StatusPill(
               kind: participant.hasVoted ? PillKind.live : PillKind.draft,
               label: participant.hasVoted ? 'Voted' : 'Waiting',

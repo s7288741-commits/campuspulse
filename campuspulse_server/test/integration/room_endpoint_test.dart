@@ -207,6 +207,31 @@ void main() {
         expect(await Participant.db.count(sessionBuilder.build()), 1);
       });
 
+      test('nicknames are compared without case: "ada" after "Ada"', () async {
+        final code = (await room.createRoom(
+          sessionBuilder,
+          'R',
+        )).state.room.roomCode;
+        await room.joinRoom(sessionBuilder, code, 'Ada');
+        for (final other in ['ada', 'ADA', ' aDa ']) {
+          await expectLater(
+            room.joinRoom(sessionBuilder, code, other),
+            throwsCp(CampusPulseErrorCode.nicknameTaken),
+            reason: other,
+          );
+        }
+        // The name keeps the spelling the person typed.
+        final state = await room.getRoomState(
+          sessionBuilder,
+          code,
+          (await room.joinRoom(sessionBuilder, code, 'Bob')).participantToken,
+        );
+        expect(
+          [for (final p in state.participants) p.nickname],
+          ['Ada', 'Bob'],
+        );
+      });
+
       test('the same nickname is fine in a different room', () async {
         final a = (await room.createRoom(
           sessionBuilder,

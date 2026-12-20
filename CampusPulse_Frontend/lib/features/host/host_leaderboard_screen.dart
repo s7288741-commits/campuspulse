@@ -64,6 +64,7 @@ class _State extends ConsumerState<HostLeaderboardScreen> {
                 ),
                 const SizedBox(height: 22),
                 HostRoomTabs(roomId: room.id, current: 'leaderboard'),
+                const LocalOnlyNotice(feature: 'the leaderboard'),
                 const SizedBox(height: 24),
                 Wrap(
                   spacing: 20,

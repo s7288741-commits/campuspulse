@@ -21,6 +21,7 @@ abstract class Participant
     this.id,
     required this.roomId,
     required this.nickname,
+    this.nicknameKey,
     required this.tokenHash,
     required this.joinedAt,
   });
@@ -29,6 +30,7 @@ abstract class Participant
     int? id,
     required int roomId,
     required String nickname,
+    String? nicknameKey,
     required String tokenHash,
     required DateTime joinedAt,
   }) = _ParticipantImpl;
@@ -38,6 +40,7 @@ abstract class Participant
       id: jsonSerialization['id'] as int?,
       roomId: jsonSerialization['roomId'] as int,
       nickname: jsonSerialization['nickname'] as String,
+      nicknameKey: jsonSerialization['nicknameKey'] as String?,
       tokenHash: jsonSerialization['tokenHash'] as String,
       joinedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['joinedAt'],
@@ -57,6 +60,11 @@ abstract class Participant
 
   String nickname;
 
+  /// Lower-case nickname, so "Ada" and "ada" count as the same name in a
+  /// room (unique index below). Nullable only for rows created before this
+  /// column existed; every new row sets it.
+  String? nicknameKey;
+
   /// SHA-256 (hex) of the participant token. The token itself is never stored.
   String tokenHash;
 
@@ -72,6 +80,7 @@ abstract class Participant
     int? id,
     int? roomId,
     String? nickname,
+    String? nicknameKey,
     String? tokenHash,
     DateTime? joinedAt,
   });
@@ -82,6 +91,7 @@ abstract class Participant
       if (id != null) 'id': id,
       'roomId': roomId,
       'nickname': nickname,
+      if (nicknameKey != null) 'nicknameKey': nicknameKey,
       'tokenHash': tokenHash,
       'joinedAt': joinedAt.toJson(),
     };
@@ -127,12 +137,14 @@ class _ParticipantImpl extends Participant {
     int? id,
     required int roomId,
     required String nickname,
+    String? nicknameKey,
     required String tokenHash,
     required DateTime joinedAt,
   }) : super._(
          id: id,
          roomId: roomId,
          nickname: nickname,
+         nicknameKey: nicknameKey,
          tokenHash: tokenHash,
          joinedAt: joinedAt,
        );
@@ -145,6 +157,7 @@ class _ParticipantImpl extends Participant {
     Object? id = _Undefined,
     int? roomId,
     String? nickname,
+    Object? nicknameKey = _Undefined,
     String? tokenHash,
     DateTime? joinedAt,
   }) {
@@ -152,6 +165,7 @@ class _ParticipantImpl extends Participant {
       id: id is int? ? id : this.id,
       roomId: roomId ?? this.roomId,
       nickname: nickname ?? this.nickname,
+      nicknameKey: nicknameKey is String? ? nicknameKey : this.nicknameKey,
       tokenHash: tokenHash ?? this.tokenHash,
       joinedAt: joinedAt ?? this.joinedAt,
     );
@@ -168,6 +182,11 @@ class ParticipantUpdateTable extends _is.UpdateTable<ParticipantTable> {
 
   _is.ColumnValue<String, String> nickname(String value) => _is.ColumnValue(
     table.nickname,
+    value,
+  );
+
+  _is.ColumnValue<String, String> nicknameKey(String? value) => _is.ColumnValue(
+    table.nicknameKey,
     value,
   );
 
@@ -194,6 +213,10 @@ class ParticipantTable extends _is.Table<int?> {
       'nickname',
       this,
     );
+    nicknameKey = _is.ColumnString(
+      'nicknameKey',
+      this,
+    );
     tokenHash = _is.ColumnString(
       'tokenHash',
       this,
@@ -211,6 +234,11 @@ class ParticipantTable extends _is.Table<int?> {
 
   late final _is.ColumnString nickname;
 
+  /// Lower-case nickname, so "Ada" and "ada" count as the same name in a
+  /// room (unique index below). Nullable only for rows created before this
+  /// column existed; every new row sets it.
+  late final _is.ColumnString nicknameKey;
+
   /// SHA-256 (hex) of the participant token. The token itself is never stored.
   late final _is.ColumnString tokenHash;
 
@@ -221,6 +249,7 @@ class ParticipantTable extends _is.Table<int?> {
     id,
     roomId,
     nickname,
+    nicknameKey,
     tokenHash,
     joinedAt,
   ];

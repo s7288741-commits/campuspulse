@@ -398,6 +398,37 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pollId'],
                   ),
         ),
+        'getPollResults': _is.MethodConnector(
+          name: 'getPollResults',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).getPollResults(
+                    session,
+                    params['roomCode'],
+                    params['token'],
+                    params['pollId'],
+                  ),
+        ),
       },
     );
     connectors['qa'] = _is.EndpointConnector(

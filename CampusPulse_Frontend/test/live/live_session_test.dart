@@ -1,0 +1,399 @@
+// End-to-end check of the live layer against a real CampusPulse server.
+//
+// Runs only when the app is built for live mode:
+//   flutter test test/live \
+//     --dart-define=CAMPUSPULSE_SERVER=http://localhost:8080/
+// Without the define every test here is skipped (the normal `flutter test`
+// run uses the sample data and does not need a server).
+//
+// Each "device" is its own ProviderContainer with its own LiveSession,
+// client and credential store, exactly what one browser tab would hold.
+
+import 'package:campuspulse_client/campuspulse_client.dart' as api;
+import 'package:campuspulse_frontend/core/config/app_config.dart';
+import 'package:campuspulse_frontend/data/backend/credential_store.dart';
+import 'package:campuspulse_frontend/data/models.dart';
+import 'package:campuspulse_frontend/state/actions.dart';
+import 'package:campuspulse_frontend/state/live_session.dart';
+import 'package:campuspulse_frontend/state/qa_providers.dart';
+import 'package:campuspulse_frontend/state/session_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _skip = AppConfig.isLive
+    ? false
+    : 'needs --dart-define=CAMPUSPULSE_SERVER';
+
+/// One simulated device.
+class Device {
+  Device(this.name)
+    : container = ProviderContainer(
+        overrides: [
+          liveSessionProvider.overrideWith(
+            (ref) => startLiveSession(
+              ref,
+              client: api.Client(AppConfig.serverUrl),
+              store: CredentialStore(namespace: 'test.$name'),
+            ),
+          ),
+        ],
+      );
+
+  final String name;
+  final ProviderContainer container;
+
+  LiveSession get live => container.read(liveSessionProvider);
+  T read<T>(ProviderListenable<T> p) => container.read(p);
+
+  Poll? poll(String id) => read(pollsProvider.notifier).byId(id);
+  Room? room(String id) => read(roomsProvider.notifier).byId(id);
+  List<Question> questions(String roomId) =>
+      read(roomQuestionsProvider(roomId));
+
+  void dispose() => container.dispose();
+}
+
+/// Waits until [check] holds (stream events arrive asynchronously).
+Future<void> until(
+  String what,
+  bool Function() check, {
+  Duration timeout = const Duration(seconds: 8),
+}) async {
+  final end = DateTime.now().add(timeout);
+  while (!check()) {
+    if (DateTime.now().isAfter(end)) fail('Timed out waiting for: $what');
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+  }
+}
+
+Matcher throwsLive(api.CampusPulseErrorCode code) =>
+    throwsA(isA<LiveError>().having((e) => e.code, 'code', code));
+
+List<int> votes(Poll p) => [for (final o in p.options) o.votes];
+
+void main() {
+  setUpAll(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'host and two participants: a full live session',
+    () async {
+      final devices = <Device>[];
+      Device device(String name) {
+        final d = Device(name);
+        devices.add(d);
+        return d;
+      }
+
+      addTearDown(() {
+        for (final d in devices) {
+          d.dispose();
+        }
+      });
+
+      // ---- Host creates a room ------------------------------------------
+      final host = device('host');
+      final room = await host.live.createRoom(
+        '  Live   check room ',
+        'Line one\nline two',
+      );
+      expect(room.name, 'Live check room', reason: 'text is normalised');
+      expect(room.description, 'Line one line two');
+      expect(room.status, RoomStatus.waiting);
+      expect(room.code, hasLength(6));
+      expect(host.read(hostedRoomIdsProvider), contains(room.id));
+      host.read(currentRoomIdProvider.notifier).set(room.id);
+      await until(
+        'host stream connected',
+        () => host.read(liveLinkProvider) == LiveLink.connected,
+      );
+
+      // ---- Participants look the room up and join ------------------------
+      final ada = device('ada');
+      await expectLater(
+        ada.live.previewRoom('ZZZZZZ'),
+        throwsLive(api.CampusPulseErrorCode.roomNotFound),
+      );
+      final preview = await ada.live.previewRoom(room.code.toLowerCase());
+      expect(preview.id, room.id);
+      expect(preview.name, 'Live check room');
+      expect(ada.read(hostedRoomIdsProvider), isEmpty);
+
+      final adaRoom = await ada.live.joinRoom(room.code, 'Ada');
+      expect(adaRoom, room.id);
+      expect(ada.read(roleProvider), UserRole.participant);
+      expect(ada.read(currentRoomIdProvider), room.id);
+      final adaId = ada.read(currentParticipantIdProvider)!;
+      await until(
+        'ada stream connected',
+        () => ada.read(liveLinkProvider) == LiveLink.connected,
+      );
+
+      final bob = device('bob');
+      await bob.live.joinRoom(room.code, 'Bob');
+      final bobId = bob.read(currentParticipantIdProvider)!;
+      await expectLater(
+        device('eve').live.joinRoom(room.code, 'ada'),
+        throwsLive(api.CampusPulseErrorCode.nicknameTaken),
+      );
+
+      await until(
+        'host sees 2 participants',
+        () => host.read(participantsForRoomProvider(room.id)).length == 2,
+      );
+      await until(
+        'ada sees bob join',
+        () => ada.read(participantsForRoomProvider(room.id)).length == 2,
+      );
+      expect(
+        [for (final p in bob.read(participantsForRoomProvider(room.id))) p.id],
+        [adaId, bobId],
+        reason: 'snapshot lists people in join order',
+      );
+
+      // ---- Host launches a timed poll -----------------------------------
+      final poll = await host.live.launchPoll(
+        roomId: room.id,
+        question: 'Best snack?',
+        options: ['Chips', ' Fruit ', 'Cake'],
+        durationSeconds: 60,
+      );
+      expect(poll.status, PollStatus.live);
+      expect(
+        [for (final o in poll.options) o.label],
+        ['Chips', 'Fruit', 'Cake'],
+      );
+      expect(poll.eligible, 2);
+      expect(host.room(room.id)!.status, RoomStatus.live);
+      for (final d in [ada, bob]) {
+        await until(
+          '${d.name} sees the poll live',
+          () => d.poll(poll.id)?.status == PollStatus.live,
+        );
+        expect(d.poll(poll.id)!.timer, isNotNull);
+        expect(
+          d
+              .poll(poll.id)!
+              .timer!
+              .remainingMs(d.read(serverClockProvider).now()),
+          inInclusiveRange(55000, 60000),
+        );
+        expect(d.room(room.id)!.status, RoomStatus.live);
+      }
+
+      // ---- Voting -------------------------------------------------------
+      final fruit = poll.options[1].id;
+      final chips = poll.options[0].id;
+      expect(
+        await ada.live.submitVote(ada.poll(poll.id)!, fruit),
+        VoteResult.accepted,
+      );
+      expect(ada.read(submittedVotesProvider)[poll.id], fruit);
+      expect(
+        await ada.live.submitVote(ada.poll(poll.id)!, chips),
+        VoteResult.alreadyVoted,
+      );
+      await until(
+        'host counts 1 vote',
+        () => votes(host.poll(poll.id)!).toString() == '[0, 1, 0]',
+      );
+      await until(
+        'bob sees "1 vote in"',
+        () => bob.poll(poll.id)!.totalVotes == 1,
+      );
+      expect(votes(bob.poll(poll.id)!), [
+        0,
+        0,
+        0,
+      ], reason: 'participants never get per-option counts before the reveal');
+
+      // Pause: votes are refused until the host resumes.
+      await host.live.pauseTimer(host.poll(poll.id)!);
+      await until(
+        'bob sees the pause',
+        () => bob.poll(poll.id)!.timer!.isPaused,
+      );
+      expect(votes(host.poll(poll.id)!), [
+        0,
+        1,
+        0,
+      ], reason: 'a timer change carries no counts; the host keeps its own');
+      expect(
+        await bob.live.submitVote(bob.poll(poll.id)!, chips),
+        VoteResult.paused,
+      );
+      await host.live.resumeTimer(host.poll(poll.id)!);
+      await until(
+        'bob sees the resume',
+        () => !bob.poll(poll.id)!.timer!.isPaused,
+      );
+      expect(
+        await bob.live.submitVote(bob.poll(poll.id)!, chips),
+        VoteResult.accepted,
+      );
+      await until(
+        'host counts 2 votes',
+        () => votes(host.poll(poll.id)!).toString() == '[1, 1, 0]',
+      );
+      expect(host.poll(poll.id)!.totalVotes, 2);
+
+      // ---- Q&A ----------------------------------------------------------
+      expect(
+        await ada.live.submitQuestion(room.id, 'What time is lunch today?'),
+        QuestionSubmitResult.accepted,
+      );
+      await until('host sees the pending question', () {
+        final q = host.questions(room.id);
+        return q.length == 1 && q.single.status == QuestionStatus.pending;
+      });
+      final question = host.questions(room.id).single;
+      expect(question.authorNickname, 'Ada');
+      expect(ada.questions(room.id).single.id, question.id);
+      expect(
+        bob.questions(room.id),
+        isEmpty,
+        reason: 'pending questions are for the host and the author only',
+      );
+      expect(
+        await bob.live.submitQuestion(room.id, 'what time is LUNCH today'),
+        QuestionSubmitResult.duplicate,
+      );
+
+      await host.live.moderateQuestion(question, ModerationAction.approve);
+      await until('bob sees the approved question', () {
+        final q = bob.questions(room.id);
+        return q.length == 1 && q.single.status == QuestionStatus.approved;
+      });
+      await bob.live.upvoteQuestion(bob.questions(room.id).single);
+      final bobView = bob.questions(room.id).single;
+      expect(bobView.upvotes, 1);
+      expect(bobView.upvotedBy(bobId), isTrue);
+      await until(
+        'ada sees 1 upvote',
+        () => ada.questions(room.id).single.upvotes == 1,
+      );
+      expect(ada.questions(room.id).single.upvotedBy(adaId), isFalse);
+      await expectLater(
+        ada.live.upvoteQuestion(ada.questions(room.id).single),
+        throwsLive(api.CampusPulseErrorCode.ownQuestion),
+      );
+      await expectLater(
+        bob.live.upvoteQuestion(bob.questions(room.id).single),
+        throwsLive(api.CampusPulseErrorCode.alreadyUpvoted),
+      );
+
+      await host.live.moderateQuestion(
+        host.questions(room.id).single,
+        ModerationAction.pin,
+      );
+      await until(
+        'bob sees it pinned',
+        () => bob.questions(room.id).single.pinned,
+      );
+      await host.live.moderateQuestion(
+        host.questions(room.id).single,
+        ModerationAction.hide,
+      );
+      await until(
+        'bob no longer sees it',
+        () => bob.questions(room.id).isEmpty,
+      );
+      await until(
+        'ada still sees her own question, hidden',
+        () => ada.questions(room.id).single.status == QuestionStatus.hidden,
+      );
+
+      // ---- Reveal -------------------------------------------------------
+      await host.live.revealResults(host.poll(poll.id)!);
+      expect(host.poll(poll.id)!.status, PollStatus.revealed);
+      for (final d in [ada, bob]) {
+        await until(
+          '${d.name} sees the results',
+          () => d.poll(poll.id)!.status == PollStatus.revealed,
+        );
+        expect(votes(d.poll(poll.id)!), [1, 1, 0]);
+      }
+      expect(
+        await bob.live.submitVote(bob.poll(poll.id)!, chips),
+        VoteResult.closed,
+      );
+
+      // ---- A second poll, then both sides reload -------------------------
+      final second = await host.live.launchPoll(
+        roomId: room.id,
+        question: 'Another round?',
+        options: ['Yes', 'No'],
+      );
+      await until(
+        'ada sees poll 2',
+        () => ada.poll(second.id)?.status == PollStatus.live,
+      );
+      expect(
+        await ada.live.submitVote(ada.poll(second.id)!, second.options[0].id),
+        VoteResult.accepted,
+      );
+
+      // The host's tab reloads: rooms and counts come back from the server.
+      host.dispose();
+      devices.remove(host);
+      final host2 = device('host');
+      host2.live; // starts the session; it restores the hosted rooms
+      await until('host room restored', () => host2.room(room.id) != null);
+      expect(host2.read(hostedRoomIdsProvider), contains(room.id));
+      await until(
+        'earlier poll counts restored (getPollResults)',
+        () =>
+            host2.poll(poll.id) != null &&
+            votes(host2.poll(poll.id)!).toString() == '[1, 1, 0]',
+      );
+      expect(host2.poll(second.id)!.totalVotes, 1);
+      expect(host2.read(participantsForRoomProvider(room.id)), hasLength(2));
+
+      // Ada's tab reloads: she rejoins with the token saved on her device.
+      ada.dispose();
+      devices.remove(ada);
+      final ada2 = device('ada');
+      final resumed = await ada2.live.resume(room.code);
+      expect(resumed, room.id);
+      expect(ada2.read(currentParticipantIdProvider), adaId);
+      expect(ada2.read(nicknameProvider), 'Ada');
+      expect(
+        ada2.read(submittedVotesProvider)[second.id],
+        second.options[0].id,
+        reason: 'her vote in the current poll is known again',
+      );
+      expect(
+        await bob.live.resume(room.code),
+        isNotNull,
+        reason: 'bob saved his own token too',
+      );
+
+      // ---- Host ends the room -------------------------------------------
+      host2.read(currentRoomIdProvider.notifier).set(room.id);
+      await host2.live.endRoom(room.id);
+      for (final d in [ada2, bob]) {
+        await until(
+          '${d.name} sees the room end',
+          () => d.room(room.id)!.status == RoomStatus.ended,
+        );
+      }
+      await until(
+        'ada stream closed for good',
+        () => ada2.read(liveLinkProvider) == LiveLink.offline,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(
+        ada2.read(liveLinkProvider),
+        LiveLink.offline,
+        reason: 'no reconnect after the room ended',
+      );
+      await expectLater(
+        bob.live.submitQuestion(room.id, 'Anything after the end?'),
+        throwsLive(api.CampusPulseErrorCode.roomEnded),
+      );
+    },
+    skip: _skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+}

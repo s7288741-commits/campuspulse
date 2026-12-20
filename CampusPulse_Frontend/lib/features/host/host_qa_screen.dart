@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/live_feedback.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
 import '../../domain/qa.dart';
@@ -38,6 +40,11 @@ class _HostQaScreenState extends ConsumerState<HostQaScreen> {
   };
 
   void _act(Question q, ModerationAction a) {
+    if (AppConfig.isLive) {
+      // The server checks the pin limit and the room; its message is shown.
+      runLive(context, (live) => live.moderateQuestion(q, a), ref: ref);
+      return;
+    }
     final ok = moderateQuestion(ref, q, a);
     if (!ok) {
       final msg = a == ModerationAction.pin

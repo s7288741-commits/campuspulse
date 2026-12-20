@@ -20,6 +20,7 @@ version: 1.0.0+1
 
 environment:
   sdk: ^3.14.3
+resolution: workspace
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -43,6 +44,10 @@ dependencies:
   google_fonts: ^9.0.0
   web: ^1.1.2
   pdf: ^3.14.0
+  campuspulse_client:
+    path: ../campuspulse_client
+  serverpod_flutter: 4.2.0
+  shared_preferences: ^2.5.3
 
 dev_dependencies:
   flutter_test:

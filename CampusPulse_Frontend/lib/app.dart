@@ -2,15 +2,19 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/config/app_config.dart';
 import 'core/router/app_router.dart';
 import 'data/mock/mock_simulation.dart';
 import 'core/theme/app_theme.dart';
+import 'state/live_session.dart';
 
 class CampusPulseApp extends ConsumerWidget {
   const CampusPulseApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Live mode: open the server connection for the app's lifetime.
+    if (AppConfig.isLive) ref.watch(liveSessionProvider);
     return MaterialApp.router(
       title: 'CampusPulse',
       debugShowCheckedModeBanner: false,
@@ -18,7 +22,9 @@ class CampusPulseApp extends ConsumerWidget {
       themeMode: ThemeMode.dark,
       routerConfig: ref.watch(routerProvider),
       scrollBehavior: const _AppScrollBehavior(),
-      builder: (context, child) => MockSimulation(child: child!),
+      // The simulated audience only exists with sample data.
+      builder: (context, child) =>
+          AppConfig.isLive ? child! : MockSimulation(child: child!),
     );
   }
 }

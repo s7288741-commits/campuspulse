@@ -2,11 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/validation/validators.dart';
 import '../../core/widgets/widgets.dart';
+import '../../data/models.dart';
+import '../../state/live_session.dart';
 import '../../state/session_providers.dart';
 
 class CreateRoomScreen extends ConsumerStatefulWidget {
@@ -42,12 +45,29 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
       _nameError = null;
       _loading = true;
     });
-    // Stand-in for the backend creating the room and its code.
-    await Future<void>.delayed(const Duration(milliseconds: 750));
-    if (!mounted) return;
-    final room = ref
-        .read(roomsProvider.notifier)
-        .create(name: _name.text, description: _description.text);
+    final Room room;
+    if (AppConfig.isLive) {
+      try {
+        room = await ref
+            .read(liveSessionProvider)
+            .createRoom(_name.text, _description.text);
+      } on LiveError catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _nameError = e.message;
+        });
+        return;
+      }
+      if (!mounted) return;
+    } else {
+      // Stand-in for the backend creating the room and its code.
+      await Future<void>.delayed(const Duration(milliseconds: 750));
+      if (!mounted) return;
+      room = ref
+          .read(roomsProvider.notifier)
+          .create(name: _name.text, description: _description.text);
+    }
     ref.read(currentRoomIdProvider.notifier).set(room.id);
     context.go(AppRoutes.hostShareRoom(room.id));
   }

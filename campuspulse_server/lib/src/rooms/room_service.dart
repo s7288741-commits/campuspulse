@@ -85,14 +85,15 @@ abstract final class RoomService {
         Participant(
           roomId: room.id!,
           nickname: name,
+          nicknameKey: name.toLowerCase(),
           tokenHash: Tokens.hash(token),
           joinedAt: DateTime.now().toUtc(),
         ),
       );
     } on DatabaseUniqueViolationException catch (e) {
-      // The unique (roomId, nickname) index also covers two people picking
-      // the same name at the same instant.
-      if (e.constraintName == 'participant_room_nickname_unique_idx') {
+      // The unique (roomId, nicknameKey) index ignores case and also covers
+      // two people picking the same name at the same instant.
+      if (e.constraintName == 'participant_room_nickname_key_unique_idx') {
         throw cpError(
           CampusPulseErrorCode.nicknameTaken,
           'The nickname "$name" is already taken in this room.',

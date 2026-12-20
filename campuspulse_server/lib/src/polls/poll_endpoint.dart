@@ -156,4 +156,18 @@ class PollEndpoint extends Endpoint {
     String hostToken,
     int pollId,
   ) => PollService.reveal(session, roomCode, hostToken, pollId);
+
+  /// Results of one poll in this room: option counts, total, percentages.
+  ///
+  /// Host: any poll (used to rebuild poll history after a reload).
+  /// Participant: only a revealed poll, otherwise `forbidden`.
+  ///
+  /// Errors: `invalidInput`, `roomNotFound`, `pollNotFound`, `unauthorized`,
+  /// `forbidden`.
+  Future<PollResults> getPollResults(
+    Session session,
+    String roomCode,
+    String token,
+    int pollId,
+  ) => PollService.results(session, roomCode, token, pollId);
 }

@@ -8,7 +8,7 @@ phones with a room code or QR code, the host runs polls, and results update live
 
 ## Frontend
 
-The Flutter app (host and participant screens, charts, QR, exports) lives in [`CampusPulse_Frontend`](CampusPulse_Frontend). Its README explains what it does, how to run it and how the code is laid out.
+The Flutter app (host and participant screens, charts, QR, exports) lives in [`CampusPulse_Frontend`](CampusPulse_Frontend). Its README explains what it does, how to run it and how the code is laid out, including how to run it **live** against this server (`--dart-define=CAMPUSPULSE_SERVER=...`).
 
 ## Stack
 | Layer | Technology |
@@ -55,7 +55,7 @@ dart test
 | 4. Results, streaming, end room (`revealResults`, `endRoom`, `streamRoom`) | ✅ done (105 tests passing in total) |
 | 5a. Poll timers, `launchPoll`, `endPoll` | ✅ done |
 | 5b. Q&A (`submitQuestion`, `listQuestions`, `upvoteQuestion`, `moderateQuestion`) | ✅ done (201 tests passing in total) |
-| 5c. Connect the Flutter frontend (server part: `previewRoom`, room description) | server part done (206 tests); frontend in progress |
+| 5c. Connect the Flutter frontend (`previewRoom`, `getPollResults`, room description, case-insensitive nicknames) | ✅ done (214 server tests, 47 frontend tests, live end-to-end test, browser walkthrough) |
 | 6. Serverpod Cloud deployment | planned |
 
 See [`docs/api_contract.md`](docs/api_contract.md) for the endpoint contract and

@@ -451,6 +451,26 @@ void main() {
         for (final o in outcomes.whereType<CampusPulseException>()) o.code,
       ];
 
+      test('6 people joining as "Sam" in different cases at once: one joins '
+          '(10 rounds)', () async {
+        for (var round = 0; round < 10; round++) {
+          final (code, _, _) = await setUpRoom('Names $round', 0);
+          final outcomes = await Future.wait([
+            for (final name in ['Sam', 'sam', 'SAM', 'sAm', 'SaM', 'saM'])
+              attempt(endpoints.room.joinRoom(sessionBuilder, code, name)),
+          ]);
+          expect(
+            outcomes.whereType<JoinResult>().length,
+            1,
+            reason: 'round $round',
+          );
+          expect(
+            codes(outcomes),
+            List.filled(5, CampusPulseErrorCode.nicknameTaken),
+          );
+        }
+      });
+
       test('the same question asked by 6 people at once is saved once '
           '(10 rounds)', () async {
         for (var round = 0; round < 10; round++) {

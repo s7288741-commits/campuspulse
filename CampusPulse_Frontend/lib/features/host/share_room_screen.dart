@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
 import '../../core/utils/room_links.dart';
+import '../../core/widgets/live_feedback.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/mock/mock_data.dart';
 import '../../data/models.dart';
@@ -45,6 +47,7 @@ class _ShareBodyState extends ConsumerState<_ShareBody> {
     super.initState();
     // MOCK: people trickle in so the waiting state feels alive. The real
     // backend will push joins over a stream instead.
+    if (AppConfig.isLive) return; // real joins arrive over the stream
     _arrivals = Timer.periodic(const Duration(milliseconds: 2800), (_) {
       if (!mounted) return;
       final joined = ref.read(participantsForRoomProvider(widget.room.id));
@@ -92,7 +95,8 @@ class _ShareBodyState extends ConsumerState<_ShareBody> {
   }
 
   void _continue() {
-    if (widget.room.status == RoomStatus.waiting) {
+    // Live mode: the server marks the room live when its first poll starts.
+    if (!AppConfig.isLive && widget.room.status == RoomStatus.waiting) {
       ref
           .read(roomsProvider.notifier)
           .setStatus(widget.room.id, RoomStatus.live);
@@ -103,7 +107,16 @@ class _ShareBodyState extends ConsumerState<_ShareBody> {
   Future<void> _cancelRoom() async {
     final ok = await ConfirmDialogs.endRoom(context);
     if (!ok || !mounted) return;
-    endRoom(ref, widget.room.id);
+    if (AppConfig.isLive) {
+      final done = await runLive(
+        context,
+        (live) => live.endRoom(widget.room.id),
+        ref: ref,
+      );
+      if (!done || !mounted) return;
+    } else {
+      endRoom(ref, widget.room.id);
+    }
     context.go(AppRoutes.hostHome);
   }
 

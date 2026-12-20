@@ -230,6 +230,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String',
         ),
         _isp.ColumnDefinition(
+          name: 'nicknameKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
           name: 'tokenHash',
           columnType: _isp.ColumnType.text,
           isNullable: false,
@@ -269,7 +275,7 @@ class Protocol extends _is.DatabaseSerializationManager
           isPrimary: false,
         ),
         _isp.IndexDefinition(
-          indexName: 'participant_room_nickname_unique_idx',
+          indexName: 'participant_room_nickname_key_unique_idx',
           tableSpace: null,
           elements: [
             _isp.IndexElementDefinition(
@@ -278,7 +284,7 @@ class Protocol extends _is.DatabaseSerializationManager
             ),
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
-              definition: 'nickname',
+              definition: 'nicknameKey',
             ),
           ],
           type: 'btree',

@@ -8,4 +8,5 @@ workspace:
   - campuspulse_client
   - campuspulse_server
   - campuspulse_flutter
+  - CampusPulse_Frontend
 

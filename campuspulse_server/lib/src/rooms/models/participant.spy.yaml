@@ -7,6 +7,10 @@ fields:
   ### Owning room. Deleting a room deletes its participants.
   roomId: int, relation(parent=room, onDelete=Cascade)
   nickname: String
+  ### Lower-case nickname, so "Ada" and "ada" count as the same name in a
+  ### room (unique index below). Nullable only for rows created before this
+  ### column existed; every new row sets it.
+  nicknameKey: String?
   ### SHA-256 (hex) of the participant token. The token itself is never stored.
   tokenHash: String
   joinedAt: DateTime
@@ -14,6 +18,6 @@ indexes:
   participant_token_hash_unique_idx:
     fields: tokenHash
     unique: true
-  participant_room_nickname_unique_idx:
-    fields: roomId, nickname
+  participant_room_nickname_key_unique_idx:
+    fields: roomId, nicknameKey
     unique: true

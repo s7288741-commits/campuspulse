@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
+import '../../core/widgets/live_feedback.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
 import '../../state/actions.dart';
@@ -63,15 +65,46 @@ class _ActivePoll extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final people = ref.watch(participantsForRoomProvider(room.id));
-    final voted = people.where((p) => p.hasVoted).length;
-    final waiting = people.where((p) => !p.hasVoted).toList();
+    // Live mode: the server reports how many voted, never who, so the
+    // host sees a count of people still to vote instead of their names.
+    final voted = AppConfig.isLive
+        ? poll.totalVotes
+        : people.where((p) => p.hasVoted).length;
+    final waiting = AppConfig.isLive
+        ? const <Participant>[]
+        : people.where((p) => !p.hasVoted).toList();
+    final stillToVote = (people.length - voted).clamp(0, people.length);
     final live = poll.status == PollStatus.live;
 
     Future<void> endThisPoll() async {
       final ok = await ConfirmDialogs.endPoll(context);
       if (!ok || !context.mounted) return;
-      endPoll(ref, poll.id);
+      if (AppConfig.isLive) {
+        final done = await runLive(
+          context,
+          (live) => live.endPoll(poll),
+          ref: ref,
+        );
+        if (!done || !context.mounted) return;
+      } else {
+        endPoll(ref, poll.id);
+      }
       context.go(AppRoutes.hostRoom(room.id));
+    }
+
+    void reveal() {
+      if (AppConfig.isLive) {
+        runLive(context, (live) => live.revealResults(poll), ref: ref).then((
+          done,
+        ) {
+          if (done && context.mounted) {
+            context.go(AppRoutes.hostPollResults(room.id, poll.id));
+          }
+        });
+        return;
+      }
+      revealResults(ref, poll.id);
+      context.go(AppRoutes.hostPollResults(room.id, poll.id));
     }
 
     final header = Column(
@@ -105,7 +138,13 @@ class _ActivePoll extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 14),
-          if (waiting.isEmpty)
+          if (AppConfig.isLive && stillToVote > 0)
+            Text(
+              '$stillToVote of ${people.length} still to vote. Names stay '
+              'private.',
+              style: AppText.body(color: AppColors.text),
+            )
+          else if (waiting.isEmpty)
             Row(
               children: [
                 const Icon(
@@ -190,7 +229,15 @@ class _ActivePoll extends ConsumerWidget {
                                 ? Icons.play_arrow_rounded
                                 : Icons.pause_rounded,
                             compact: true,
-                            onPressed: () => poll.timer!.isPaused
+                            onPressed: () => AppConfig.isLive
+                                ? runLive(
+                                    context,
+                                    (live) => poll.timer!.isPaused
+                                        ? live.resumeTimer(poll)
+                                        : live.pauseTimer(poll),
+                                    ref: ref,
+                                  )
+                                : poll.timer!.isPaused
                                 ? resumeTimer(ref, poll.id)
                                 : pauseTimer(ref, poll.id),
                           ),
@@ -222,7 +269,13 @@ class _ActivePoll extends ConsumerWidget {
                   SecondaryButton(
                     label: s < 60 ? 'Start ${s}s' : 'Start ${s ~/ 60} min',
                     compact: true,
-                    onPressed: () => startTimer(ref, poll.id, s),
+                    onPressed: () => AppConfig.isLive
+                        ? runLive(
+                            context,
+                            (live) => live.startTimer(poll, s),
+                            ref: ref,
+                          )
+                        : startTimer(ref, poll.id, s),
                   ),
               ],
             ),
@@ -263,24 +316,14 @@ class _ActivePoll extends ConsumerWidget {
           PrimaryButton(
             label: 'Reveal results',
             icon: Icons.visibility_outlined,
-            onPressed: voted == 0
-                ? null
-                : () {
-                    revealResults(ref, poll.id);
-                    context.go(AppRoutes.hostPollResults(room.id, poll.id));
-                  },
+            onPressed: voted == 0 ? null : reveal,
           ),
           SecondaryButton(label: 'End poll', onPressed: endThisPoll),
         ] else if (poll.status == PollStatus.closed) ...[
           PrimaryButton(
             label: 'Reveal results',
             icon: Icons.visibility_outlined,
-            onPressed: poll.totalVotes == 0
-                ? null
-                : () {
-                    revealResults(ref, poll.id);
-                    context.go(AppRoutes.hostPollResults(room.id, poll.id));
-                  },
+            onPressed: poll.totalVotes == 0 ? null : reveal,
           ),
           SecondaryButton(
             label: 'Preview results',
