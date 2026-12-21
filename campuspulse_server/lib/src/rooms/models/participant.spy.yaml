@@ -14,6 +14,9 @@ fields:
   ### SHA-256 (hex) of the participant token. The token itself is never stored.
   tokenHash: String
   joinedAt: DateTime
+  # Set when the host removes this participant: their token stops working
+  # and their nickname stays reserved. Earlier votes stay in the results.
+  removedAt: DateTime?
 indexes:
   participant_token_hash_unique_idx:
     fields: tokenHash

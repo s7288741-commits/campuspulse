@@ -22,4 +22,6 @@ room:
   - joinRoom:
   - getRoomState:
   - endRoom:
+  - setRoomLock:
+  - removeParticipant:
   - streamRoom:

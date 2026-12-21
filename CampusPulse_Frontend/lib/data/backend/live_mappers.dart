@@ -24,6 +24,7 @@ abstract final class LiveMappers {
     status: roomStatus(r.status),
     createdAt: r.createdAt.toLocal(),
     participantCount: participantCount,
+    locked: r.locked,
   );
 
   static Participant participant(int roomId, api.ParticipantInfo p) =>

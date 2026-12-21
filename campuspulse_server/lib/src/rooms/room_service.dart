@@ -68,28 +68,50 @@ abstract final class RoomService {
     String roomCode,
     String nickname,
   ) async {
-    final room = await Access.findRoom(session, roomCode);
+    final found = await Access.findRoom(session, roomCode);
     final name = Validate.nickname(nickname);
-    if (room.status == RoomStatus.ended) {
-      throw cpError(
-        CampusPulseErrorCode.roomEnded,
-        'This room has ended.',
-      );
-    }
 
     final token = Tokens.generate();
-    final Participant participant;
+    Participant participant;
+    Room room;
     try {
-      participant = await Participant.db.insertRow(
-        session,
-        Participant(
-          roomId: room.id!,
-          nickname: name,
-          nicknameKey: name.toLowerCase(),
-          tokenHash: Tokens.hash(token),
-          joinedAt: DateTime.now().toUtc(),
-        ),
-      );
+      (room, participant) = await session.db.transaction((tx) async {
+        // FOR SHARE: a lock change or the room ending (FOR UPDATE) waits
+        // for this join, and this join sees the room's latest state.
+        final current = await Room.db.findById(
+          session,
+          found.id!,
+          transaction: tx,
+          lockMode: LockMode.forShare,
+        );
+        if (current == null) {
+          throw cpError(CampusPulseErrorCode.roomNotFound, 'Room not found.');
+        }
+        if (current.status == RoomStatus.ended) {
+          throw cpError(
+            CampusPulseErrorCode.roomEnded,
+            'This room has ended.',
+          );
+        }
+        if (current.locked) {
+          throw cpError(
+            CampusPulseErrorCode.roomLocked,
+            'This room is locked. Ask the host to unlock it.',
+          );
+        }
+        final inserted = await Participant.db.insertRow(
+          session,
+          Participant(
+            roomId: current.id!,
+            nickname: name,
+            nicknameKey: name.toLowerCase(),
+            tokenHash: Tokens.hash(token),
+            joinedAt: DateTime.now().toUtc(),
+          ),
+          transaction: tx,
+        );
+        return (current, inserted);
+      });
     } on DatabaseUniqueViolationException catch (e) {
       // The unique (roomId, nicknameKey) index ignores case and also covers
       // two people picking the same name at the same instant.
@@ -103,10 +125,7 @@ abstract final class RoomService {
     }
 
     await RoomEvents.announce(session, room.id!, () async {
-      final count = await Participant.db.count(
-        session,
-        where: (t) => t.roomId.equals(room.id!),
-      );
+      final count = await activeCount(session, room.id!);
       return RoomEvents.toEveryone(
         RoomEvent(
           type: RoomEventType.participantJoined,
@@ -156,7 +175,7 @@ abstract final class RoomService {
   ) async {
     final participants = await Participant.db.find(
       session,
-      where: (t) => t.roomId.equals(room.id!),
+      where: (t) => t.roomId.equals(room.id!) & t.removedAt.equals(null),
       orderBy: (t) => t.id,
     );
     final polls = await PollViews.forRoom(session, room.id!);
@@ -329,6 +348,13 @@ abstract final class RoomService {
         if (event == null) return; // e.g. a host-only event
         sink.add(event);
         if (event.type == RoomEventType.roomEnded) sink.close();
+        // A removed participant gets the event about themselves, then the
+        // stream ends: their token no longer works for anything.
+        if (event.type == RoomEventType.participantRemoved &&
+            participantId != null &&
+            event.participant?.participantId == participantId) {
+          sink.close();
+        }
       },
     ),
   );
@@ -347,5 +373,160 @@ abstract final class RoomService {
     status: room.status,
     createdAt: room.createdAt,
     endedAt: room.endedAt,
+    locked: room.locked,
   );
+
+  /// Participants still in the room (removed ones do not count).
+  static Future<int> activeCount(
+    Session session,
+    int roomId, {
+    Transaction? transaction,
+  }) => Participant.db.count(
+    session,
+    where: (t) => t.roomId.equals(roomId) & t.removedAt.equals(null),
+    transaction: transaction,
+  );
+
+  /// Host locks or unlocks the room. Idempotent; only a real change is
+  /// announced. A locked room refuses joins; members already in it stay.
+  static Future<RoomInfo> setLock(
+    Session session,
+    String roomCode,
+    String hostToken,
+    bool locked,
+  ) async {
+    final room = await Access.host(session, roomCode, hostToken);
+    final (Room saved, bool changed) = await session.db.transaction((tx) async {
+      final current = await Room.db.findById(
+        session,
+        room.id!,
+        transaction: tx,
+        lockMode: LockMode.forUpdate,
+      );
+      if (current == null) {
+        throw cpError(CampusPulseErrorCode.roomNotFound, 'Room not found.');
+      }
+      if (current.status == RoomStatus.ended) {
+        throw cpError(CampusPulseErrorCode.roomEnded, 'This room has ended.');
+      }
+      if (current.locked == locked) return (current, false);
+      final updated = await Room.db.updateRow(
+        session,
+        current.copyWith(locked: locked),
+        transaction: tx,
+      );
+      return (updated, true);
+    });
+    final info = toInfo(saved);
+    if (changed) {
+      await RoomEvents.announce(
+        session,
+        saved.id!,
+        () async => RoomEvents.toEveryone(
+          RoomEvent(
+            type: RoomEventType.roomUpdated,
+            roomId: saved.id!,
+            room: info,
+          ),
+        ),
+      );
+    }
+    return info;
+  }
+
+  /// Host removes a participant. Their token stops working at once (every
+  /// call and their stream), their nickname stays reserved, and votes they
+  /// already cast stay in the results: they were valid when cast. If they
+  /// had not voted in the running poll, it expects one vote fewer.
+  /// Idempotent: removing a removed participant changes nothing.
+  static Future<RoomState> removeParticipant(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int participantId,
+  ) async {
+    final room = await Access.host(session, roomCode, hostToken);
+    final (Participant removed, bool changed, int count) = await session.db
+        .transaction((tx) async {
+          // FOR UPDATE waits for votes in progress (they hold FOR SHARE):
+          // each vote is saved before the removal or refused after it.
+          await Room.db.findById(
+            session,
+            room.id!,
+            transaction: tx,
+            lockMode: LockMode.forUpdate,
+          );
+          final target = await Participant.db.findFirstRow(
+            session,
+            where: (t) =>
+                t.id.equals(participantId) & t.roomId.equals(room.id!),
+            transaction: tx,
+          );
+          if (target == null) {
+            throw cpError(
+              CampusPulseErrorCode.participantNotFound,
+              'No such participant in this room.',
+            );
+          }
+          if (target.removedAt != null) {
+            return (
+              target,
+              false,
+              await activeCount(session, room.id!, transaction: tx),
+            );
+          }
+          final saved = await Participant.db.updateRow(
+            session,
+            target.copyWith(removedAt: DateTime.now().toUtc()),
+            transaction: tx,
+          );
+          final active = await Poll.db.findFirstRow(
+            session,
+            where: (t) =>
+                t.roomId.equals(room.id!) & t.status.equals(PollStatus.active),
+            transaction: tx,
+          );
+          if (active != null && active.eligibleCount > 0) {
+            final voted = await Vote.db.count(
+              session,
+              where: (t) =>
+                  t.pollId.equals(active.id!) &
+                  t.participantId.equals(participantId),
+              transaction: tx,
+            );
+            if (voted == 0) {
+              await Poll.db.updateRow(
+                session,
+                active.copyWith(eligibleCount: active.eligibleCount - 1),
+                transaction: tx,
+              );
+            }
+          }
+          return (
+            saved,
+            true,
+            await activeCount(session, room.id!, transaction: tx),
+          );
+        });
+    if (changed) {
+      await RoomEvents.announce(
+        session,
+        room.id!,
+        () async => RoomEvents.toEveryone(
+          RoomEvent(
+            type: RoomEventType.participantRemoved,
+            roomId: room.id!,
+            participant: ParticipantInfo(
+              participantId: removed.id!,
+              nickname: removed.nickname,
+              joinedAt: removed.joinedAt,
+            ),
+            participantCount: count,
+          ),
+        ),
+      );
+    }
+    final fresh = await Room.db.findById(session, room.id!);
+    return buildState(session, fresh!, ViewerRole.host, null);
+  }
 }

@@ -81,6 +81,26 @@ class _ParticipantScopeState extends ConsumerState<ParticipantScope> {
       );
     }
 
+    if (ref.watch(removedRoomsProvider).contains(widget.roomId)) {
+      return PageFrame(
+        section: AppSection.participant,
+        maxWidth: 520,
+        child: StatusPanel(
+          icon: Icons.person_remove_outlined,
+          title: 'You were removed from this room',
+          message:
+              'The host removed you, so you can no longer vote or ask '
+              'questions here.',
+          actions: [
+            PrimaryButton(
+              label: 'Join another room',
+              onPressed: () => context.go(AppRoutes.join),
+            ),
+          ],
+        ),
+      );
+    }
+
     // Only a participant who joined *this* room may see its screens.
     // After a reload or a leave, the session is gone.
     if (me == null || me.roomId != room.id) {

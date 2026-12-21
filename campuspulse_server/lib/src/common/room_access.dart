@@ -62,7 +62,35 @@ abstract final class Access {
         'This credential is not valid for this room.',
       );
     }
+    if (participant.removedAt != null) {
+      throw cpError(
+        CampusPulseErrorCode.participantRemoved,
+        'The host removed you from this room.',
+      );
+    }
     return RoomAccess._(room, ViewerRole.participant, participant);
+  }
+
+  /// Re-checks, inside a write transaction that already holds the room row
+  /// lock, that [participant] has not been removed meanwhile. Removal locks
+  /// the room FOR UPDATE, so a write that passed [member] just before a
+  /// removal committed is refused here instead of being saved after it.
+  static Future<void> stillMember(
+    Session session,
+    Participant participant,
+    Transaction tx,
+  ) async {
+    final fresh = await Participant.db.findById(
+      session,
+      participant.id!,
+      transaction: tx,
+    );
+    if (fresh == null || fresh.removedAt != null) {
+      throw cpError(
+        CampusPulseErrorCode.participantRemoved,
+        'The host removed you from this room.',
+      );
+    }
   }
 
   /// Only the host of this room. A participant token gives `forbidden`.

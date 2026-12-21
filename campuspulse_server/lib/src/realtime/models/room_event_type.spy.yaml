@@ -27,3 +27,5 @@ values:
   - resultsRevealed
   ### Last event; the stream closes after it.
   - roomEnded
+  - participantRemoved
+  - roomUpdated

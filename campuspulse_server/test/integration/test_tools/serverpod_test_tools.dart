@@ -990,6 +990,80 @@ class _RoomEndpoint {
     });
   }
 
+  _ida.Future<_i83mg0zb.RoomInfo> setRoomLock(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    bool locked,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'room',
+            method: 'setRoomLock',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'room',
+          methodName: 'setRoomLock',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'locked': locked,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i83mg0zb.RoomInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iotfzeuf.RoomState> removeParticipant(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    int participantId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'room',
+            method: 'removeParticipant',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'room',
+          methodName: 'removeParticipant',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'participantId': participantId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iotfzeuf.RoomState>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Stream<_ivjyplr2.RoomEvent> streamRoom(
     _ist.TestSessionBuilder sessionBuilder,
     String roomCode,

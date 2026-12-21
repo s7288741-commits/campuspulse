@@ -144,11 +144,15 @@ class ParticipantTile extends StatelessWidget {
     required this.participant,
     this.showVoteState = false,
     this.isYou = false,
+    this.trailing,
   });
 
   final Participant participant;
   final bool showVoteState;
   final bool isYou;
+
+  /// Optional action after the status (e.g. the host's remove button).
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +194,7 @@ class ParticipantTile extends StatelessWidget {
             )
           else
             const StatusPill(kind: PillKind.live, label: 'Joined'),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         ],
       ),
     );

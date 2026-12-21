@@ -450,6 +450,19 @@ final hostedRoomIdsProvider =
       HostedRoomIdsNotifier.new,
     );
 
+/// Live mode: rooms the host removed this device's participant from.
+class RemovedRoomsNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void add(String roomId) => state = {...state, roomId};
+}
+
+final removedRoomsProvider =
+    NotifierProvider<RemovedRoomsNotifier, Set<String>>(
+      RemovedRoomsNotifier.new,
+    );
+
 /// Live mode: whether this device's room stream is connected.
 enum LiveLink { offline, connecting, connected }
 

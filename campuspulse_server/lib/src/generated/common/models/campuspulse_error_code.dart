@@ -72,7 +72,16 @@ enum CampusPulseErrorCode implements _is.SerializableModel {
   pinLimitReached,
 
   /// That moderation action is not allowed from the question's status.
-  invalidModeration;
+  invalidModeration,
+
+  /// The room is locked by the host: it accepts no new participants.
+  roomLocked,
+
+  /// The host removed this participant from the room.
+  participantRemoved,
+
+  /// No participant with that id in this room.
+  participantNotFound;
 
   static CampusPulseErrorCode fromJson(String name) {
     switch (name) {
@@ -116,6 +125,12 @@ enum CampusPulseErrorCode implements _is.SerializableModel {
         return CampusPulseErrorCode.pinLimitReached;
       case 'invalidModeration':
         return CampusPulseErrorCode.invalidModeration;
+      case 'roomLocked':
+        return CampusPulseErrorCode.roomLocked;
+      case 'participantRemoved':
+        return CampusPulseErrorCode.participantRemoved;
+      case 'participantNotFound':
+        return CampusPulseErrorCode.participantNotFound;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "CampusPulseErrorCode"',

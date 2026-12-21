@@ -43,3 +43,9 @@ values:
   - pinLimitReached
   ### That moderation action is not allowed from the question's status.
   - invalidModeration
+  ### The room is locked by the host: it accepts no new participants.
+  - roomLocked
+  ### The host removed this participant from the room.
+  - participantRemoved
+  ### No participant with that id in this room.
+  - participantNotFound

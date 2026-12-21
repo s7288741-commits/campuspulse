@@ -396,4 +396,114 @@ void main() {
     skip: _skip,
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  test(
+    'host locks the room and removes a participant',
+    () async {
+      final devices = <Device>[];
+      Device device(String name) {
+        final d = Device(name);
+        devices.add(d);
+        return d;
+      }
+
+      addTearDown(() {
+        for (final d in devices) {
+          d.dispose();
+        }
+      });
+
+      final host = device('host-lock');
+      final room = await host.live.createRoom('Lock and remove', '');
+      host.read(currentRoomIdProvider.notifier).set(room.id);
+      final ada = device('ada-lock');
+      await ada.live.joinRoom(room.code, 'Ada');
+      final bob = device('bob-lock');
+      await bob.live.joinRoom(room.code, 'Bob');
+      final bobId = bob.read(currentParticipantIdProvider)!;
+      for (final d in [host, ada, bob]) {
+        await until(
+          '${d.name} connected',
+          () => d.read(liveLinkProvider) == LiveLink.connected,
+        );
+      }
+
+      // Duplicate names, any case: the exact message the UI shows.
+      try {
+        await device('eve-lock').live.joinRoom(room.code, ' ADA ');
+        fail('a duplicate name must be refused');
+      } on LiveError catch (e) {
+        expect(e.code, api.CampusPulseErrorCode.nicknameTaken);
+        expect(e.message, 'Name taken, try another.');
+      }
+
+      // ---- Lock: new people are refused, everyone sees the change -------
+      await host.live.setRoomLock(room.id, locked: true);
+      await until('ada sees the lock', () => ada.room(room.id)!.locked);
+      try {
+        await device('cleo-lock').live.joinRoom(room.code, 'Cleo');
+        fail('a locked room must refuse joins');
+      } on LiveError catch (e) {
+        expect(e.code, api.CampusPulseErrorCode.roomLocked);
+        expect(e.message, 'This room is locked. Ask the host to unlock it.');
+      }
+      final poll = await host.live.launchPoll(
+        roomId: room.id,
+        question: 'Still working?',
+        options: ['Yes', 'No'],
+      );
+      await until('ada sees the poll', () => ada.poll(poll.id) != null);
+      expect(
+        await ada.live.submitVote(ada.poll(poll.id)!, poll.options[0].id),
+        VoteResult.accepted,
+        reason: 'members of a locked room keep taking part',
+      );
+      await host.live.setRoomLock(room.id, locked: false);
+      await until('ada sees the unlock', () => !ada.room(room.id)!.locked);
+      await device('cleo-lock').live.joinRoom(room.code, 'Cleo');
+
+      // ---- Remove Bob ----------------------------------------------------
+      await until('bob sees the poll', () => bob.poll(poll.id) != null);
+      await host.live.removeParticipant(room.id, bobId);
+      expect(
+        host.read(participantsForRoomProvider(room.id)).map((p) => p.nickname),
+        isNot(contains('Bob')),
+      );
+      await until(
+        'ada sees bob leave',
+        () => !ada
+            .read(participantsForRoomProvider(room.id))
+            .any((p) => p.id == bobId),
+      );
+      await until(
+        'bob is told he was removed',
+        () => bob.read(removedRoomsProvider).contains(room.id),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(
+        bob.read(liveLinkProvider),
+        LiveLink.offline,
+        reason: 'no reconnect after removal',
+      );
+      bob.dispose();
+      devices.remove(bob);
+      final again = device('bob-lock'); // same device storage as before
+      expect(
+        await again.live.resume(room.code),
+        isNull,
+        reason: "bob's saved credential was forgotten",
+      );
+      await until(
+        'host sees the new expected count',
+        () => host.poll(poll.id)!.eligible == 1,
+      );
+      expect(
+        host.poll(poll.id)!.eligible,
+        1,
+        reason: 'launched with Ada and Bob; Bob had not voted, so only Ada is expected',
+      );
+    },
+    skip: _skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }

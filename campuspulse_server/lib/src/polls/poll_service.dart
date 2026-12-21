@@ -405,7 +405,7 @@ abstract final class PollService {
 
     final eligible = await Participant.db.count(
       session,
-      where: (t) => t.roomId.equals(room.id!),
+      where: (t) => t.roomId.equals(room.id!) & t.removedAt.equals(null),
       transaction: tx,
     );
     var started = poll.copyWith(

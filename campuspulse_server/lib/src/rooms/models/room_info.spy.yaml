@@ -8,3 +8,4 @@ fields:
   status: RoomStatus
   createdAt: DateTime
   endedAt: DateTime?
+  locked: bool, default=false

@@ -682,6 +682,68 @@ class Endpoints extends _is.EndpointDispatch {
                 params['hostToken'],
               ),
         ),
+        'setRoomLock': _is.MethodConnector(
+          name: 'setRoomLock',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'locked': _is.ParameterDescription(
+              name: 'locked',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['room'] as _idkvzxf4.RoomEndpoint).setRoomLock(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['locked'],
+                  ),
+        ),
+        'removeParticipant': _is.MethodConnector(
+          name: 'removeParticipant',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'participantId': _is.ParameterDescription(
+              name: 'participantId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['room'] as _idkvzxf4.RoomEndpoint)
+                  .removeParticipant(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['participantId'],
+                  ),
+        ),
         'streamRoom': _is.MethodStreamConnector(
           name: 'streamRoom',
           params: {

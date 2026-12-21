@@ -17,6 +17,7 @@ class Room {
     required this.createdAt,
     this.description = '',
     this.participantCount = 0,
+    this.locked = false,
   });
 
   final String id;
@@ -29,15 +30,20 @@ class Room {
   /// Only used for ended rooms; live rooms count from the participants list.
   final int participantCount;
 
-  Room copyWith({RoomStatus? status, int? participantCount}) => Room(
-    id: id,
-    name: name,
-    code: code,
-    description: description,
-    status: status ?? this.status,
-    createdAt: createdAt,
-    participantCount: participantCount ?? this.participantCount,
-  );
+  /// Locked by the host: new people cannot join (live mode).
+  final bool locked;
+
+  Room copyWith({RoomStatus? status, int? participantCount, bool? locked}) =>
+      Room(
+        id: id,
+        name: name,
+        code: code,
+        description: description,
+        status: status ?? this.status,
+        createdAt: createdAt,
+        participantCount: participantCount ?? this.participantCount,
+        locked: locked ?? this.locked,
+      );
 }
 
 class Participant {

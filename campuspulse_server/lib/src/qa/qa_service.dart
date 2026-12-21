@@ -37,6 +37,7 @@ abstract final class QaService {
 
     final info = await session.db.transaction((tx) async {
       final room = await _lockForQa(session, access.room.id!, tx);
+      await Access.stillMember(session, me, tx);
 
       final same = await Question.db.find(
         session,
@@ -129,6 +130,7 @@ abstract final class QaService {
     try {
       info = await session.db.transaction((tx) async {
         final room = await _lockForQa(session, access.room.id!, tx);
+        await Access.stillMember(session, me, tx);
         final q = await _questionInRoom(session, questionId, room.id!, tx);
         // Not public = does not exist for this participant (no hint that a
         // hidden or pending question is there).

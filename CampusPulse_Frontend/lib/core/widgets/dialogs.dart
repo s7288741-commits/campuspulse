@@ -70,6 +70,18 @@ abstract final class ConfirmDialogs {
     icon: Icons.stop_circle_outlined,
   );
 
+  static Future<bool> removeParticipant(BuildContext context, String name) =>
+      showConfirmDialog(
+        context,
+        title: 'Remove $name?',
+        message:
+            '$name will leave the room at once and can no longer vote or ask '
+            'questions. Votes they already cast stay in the results.',
+        confirmLabel: 'Remove',
+        destructive: true,
+        icon: Icons.person_remove_outlined,
+      );
+
   static Future<bool> leaveRoom(BuildContext context) => showConfirmDialog(
     context,
     title: 'Leave this room?',

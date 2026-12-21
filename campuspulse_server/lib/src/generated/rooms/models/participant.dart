@@ -24,6 +24,7 @@ abstract class Participant
     this.nicknameKey,
     required this.tokenHash,
     required this.joinedAt,
+    this.removedAt,
   });
 
   factory Participant({
@@ -33,6 +34,7 @@ abstract class Participant
     String? nicknameKey,
     required String tokenHash,
     required DateTime joinedAt,
+    DateTime? removedAt,
   }) = _ParticipantImpl;
 
   factory Participant.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -45,6 +47,9 @@ abstract class Participant
       joinedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['joinedAt'],
       ),
+      removedAt: jsonSerialization['removedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['removedAt']),
     );
   }
 
@@ -70,6 +75,8 @@ abstract class Participant
 
   DateTime joinedAt;
 
+  DateTime? removedAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -83,6 +90,7 @@ abstract class Participant
     String? nicknameKey,
     String? tokenHash,
     DateTime? joinedAt,
+    DateTime? removedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -94,6 +102,7 @@ abstract class Participant
       if (nicknameKey != null) 'nicknameKey': nicknameKey,
       'tokenHash': tokenHash,
       'joinedAt': joinedAt.toJson(),
+      if (removedAt != null) 'removedAt': removedAt?.toJson(),
     };
   }
 
@@ -140,6 +149,7 @@ class _ParticipantImpl extends Participant {
     String? nicknameKey,
     required String tokenHash,
     required DateTime joinedAt,
+    DateTime? removedAt,
   }) : super._(
          id: id,
          roomId: roomId,
@@ -147,6 +157,7 @@ class _ParticipantImpl extends Participant {
          nicknameKey: nicknameKey,
          tokenHash: tokenHash,
          joinedAt: joinedAt,
+         removedAt: removedAt,
        );
 
   /// Returns a shallow copy of this [Participant]
@@ -160,6 +171,7 @@ class _ParticipantImpl extends Participant {
     Object? nicknameKey = _Undefined,
     String? tokenHash,
     DateTime? joinedAt,
+    DateTime? removedAt = const _is.$UndefinedDateTime(),
   }) {
     return Participant(
       id: id is int? ? id : this.id,
@@ -168,6 +180,9 @@ class _ParticipantImpl extends Participant {
       nicknameKey: nicknameKey is String? ? nicknameKey : this.nicknameKey,
       tokenHash: tokenHash ?? this.tokenHash,
       joinedAt: joinedAt ?? this.joinedAt,
+      removedAt: removedAt is _is.UndefinedSentinel
+          ? this.removedAt
+          : removedAt,
     );
   }
 }
@@ -200,6 +215,12 @@ class ParticipantUpdateTable extends _is.UpdateTable<ParticipantTable> {
         table.joinedAt,
         value,
       );
+
+  _is.ColumnValue<DateTime, DateTime> removedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.removedAt,
+        value,
+      );
 }
 
 class ParticipantTable extends _is.Table<int?> {
@@ -225,6 +246,10 @@ class ParticipantTable extends _is.Table<int?> {
       'joinedAt',
       this,
     );
+    removedAt = _is.ColumnDateTime(
+      'removedAt',
+      this,
+    );
   }
 
   late final ParticipantUpdateTable updateTable;
@@ -244,6 +269,8 @@ class ParticipantTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime joinedAt;
 
+  late final _is.ColumnDateTime removedAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -252,6 +279,7 @@ class ParticipantTable extends _is.Table<int?> {
     nicknameKey,
     tokenHash,
     joinedAt,
+    removedAt,
   ];
 }
 

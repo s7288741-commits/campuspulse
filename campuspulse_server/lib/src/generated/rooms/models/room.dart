@@ -26,7 +26,8 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.status,
     required this.createdAt,
     this.endedAt,
-  });
+    bool? locked,
+  }) : locked = locked ?? false;
 
   factory Room({
     int? id,
@@ -37,6 +38,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required _imk08ol8.RoomStatus status,
     required DateTime createdAt,
     DateTime? endedAt,
+    bool? locked,
   }) = _RoomImpl;
 
   factory Room.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -55,6 +57,9 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
       endedAt: jsonSerialization['endedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
+      locked: jsonSerialization['locked'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['locked']),
     );
   }
 
@@ -82,6 +87,8 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   DateTime? endedAt;
 
+  bool locked;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -97,6 +104,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _imk08ol8.RoomStatus? status,
     DateTime? createdAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
+    bool? locked,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -110,6 +118,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'status': status.toJson(),
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      'locked': locked,
     };
   }
 
@@ -158,6 +167,7 @@ class _RoomImpl extends Room {
     required _imk08ol8.RoomStatus status,
     required DateTime createdAt,
     DateTime? endedAt,
+    bool? locked,
   }) : super._(
          id: id,
          roomCode: roomCode,
@@ -167,6 +177,7 @@ class _RoomImpl extends Room {
          status: status,
          createdAt: createdAt,
          endedAt: endedAt,
+         locked: locked,
        );
 
   /// Returns a shallow copy of this [Room]
@@ -182,6 +193,7 @@ class _RoomImpl extends Room {
     _imk08ol8.RoomStatus? status,
     DateTime? createdAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
+    bool? locked,
   }) {
     return Room(
       id: id is int? ? id : this.id,
@@ -192,6 +204,7 @@ class _RoomImpl extends Room {
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       endedAt: endedAt is _is.UndefinedSentinel ? this.endedAt : endedAt,
+      locked: locked ?? this.locked,
     );
   }
 }
@@ -238,6 +251,11 @@ class RoomUpdateTable extends _is.UpdateTable<RoomTable> {
         table.endedAt,
         value,
       );
+
+  _is.ColumnValue<bool, bool> locked(bool value) => _is.ColumnValue(
+    table.locked,
+    value,
+  );
 }
 
 class RoomTable extends _is.Table<int?> {
@@ -272,6 +290,11 @@ class RoomTable extends _is.Table<int?> {
       'endedAt',
       this,
     );
+    locked = _is.ColumnBool(
+      'locked',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final RoomUpdateTable updateTable;
@@ -293,6 +316,8 @@ class RoomTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime endedAt;
 
+  late final _is.ColumnBool locked;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -303,6 +328,7 @@ class RoomTable extends _is.Table<int?> {
     status,
     createdAt,
     endedAt,
+    locked,
   ];
 }
 

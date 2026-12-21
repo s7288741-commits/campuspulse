@@ -71,6 +71,8 @@ void main() {
           'description',
           'status',
           'createdAt',
+          // Public on purpose: the join screen says when a room is locked.
+          'locked',
         },
       );
       final json = info.toJson().toString();

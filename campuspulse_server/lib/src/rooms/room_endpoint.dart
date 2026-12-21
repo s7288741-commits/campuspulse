@@ -75,6 +75,32 @@ class RoomEndpoint extends Endpoint {
   ///
   /// Errors (before any event): `invalidInput`, `roomNotFound`,
   /// `unauthorized`.
+  /// Host only: lock (refuse new joins) or unlock the room. Idempotent.
+  /// Errors: `forbidden`, `unauthorized`, `roomNotFound`, `roomEnded`.
+  /// Stream: everyone gets `roomUpdated` with the room's new state.
+  Future<RoomInfo> setRoomLock(
+    Session session,
+    String roomCode,
+    String hostToken,
+    bool locked,
+  ) => RoomService.setLock(session, roomCode, hostToken, locked);
+
+  /// Host only: remove a participant. Their token stops working (calls get
+  /// `participantRemoved`), their stream closes, earlier votes stay counted.
+  /// Idempotent. Errors: `forbidden`, `unauthorized`, `participantNotFound`.
+  /// Stream: everyone gets `participantRemoved` with the new count.
+  Future<RoomState> removeParticipant(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int participantId,
+  ) => RoomService.removeParticipant(
+    session,
+    roomCode,
+    hostToken,
+    participantId,
+  );
+
   Stream<RoomEvent> streamRoom(
     Session session,
     String roomCode,

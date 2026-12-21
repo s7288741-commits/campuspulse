@@ -24,7 +24,8 @@ abstract class RoomInfo
     required this.status,
     required this.createdAt,
     this.endedAt,
-  });
+    bool? locked,
+  }) : locked = locked ?? false;
 
   factory RoomInfo({
     required int roomId,
@@ -34,6 +35,7 @@ abstract class RoomInfo
     required _imk08ol8.RoomStatus status,
     required DateTime createdAt,
     DateTime? endedAt,
+    bool? locked,
   }) = _RoomInfoImpl;
 
   factory RoomInfo.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -51,6 +53,9 @@ abstract class RoomInfo
       endedAt: jsonSerialization['endedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
+      locked: jsonSerialization['locked'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['locked']),
     );
   }
 
@@ -68,6 +73,8 @@ abstract class RoomInfo
 
   DateTime? endedAt;
 
+  bool locked;
+
   /// Returns a shallow copy of this [RoomInfo]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -79,6 +86,7 @@ abstract class RoomInfo
     _imk08ol8.RoomStatus? status,
     DateTime? createdAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
+    bool? locked,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -91,6 +99,7 @@ abstract class RoomInfo
       'status': status.toJson(),
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      'locked': locked,
     };
   }
 
@@ -105,6 +114,7 @@ abstract class RoomInfo
       'status': status.toJson(),
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      'locked': locked,
     };
   }
 
@@ -125,6 +135,7 @@ class _RoomInfoImpl extends RoomInfo {
     required _imk08ol8.RoomStatus status,
     required DateTime createdAt,
     DateTime? endedAt,
+    bool? locked,
   }) : super._(
          roomId: roomId,
          roomCode: roomCode,
@@ -133,6 +144,7 @@ class _RoomInfoImpl extends RoomInfo {
          status: status,
          createdAt: createdAt,
          endedAt: endedAt,
+         locked: locked,
        );
 
   /// Returns a shallow copy of this [RoomInfo]
@@ -147,6 +159,7 @@ class _RoomInfoImpl extends RoomInfo {
     _imk08ol8.RoomStatus? status,
     DateTime? createdAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
+    bool? locked,
   }) {
     return RoomInfo(
       roomId: roomId ?? this.roomId,
@@ -156,6 +169,7 @@ class _RoomInfoImpl extends RoomInfo {
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       endedAt: endedAt is _is.UndefinedSentinel ? this.endedAt : endedAt,
+      locked: locked ?? this.locked,
     );
   }
 }

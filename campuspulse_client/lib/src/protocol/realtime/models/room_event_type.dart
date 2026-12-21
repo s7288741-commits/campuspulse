@@ -46,7 +46,9 @@ enum RoomEventType implements _isc.SerializableModel {
   resultsRevealed,
 
   /// Last event; the stream closes after it.
-  roomEnded;
+  roomEnded,
+  participantRemoved,
+  roomUpdated;
 
   static RoomEventType fromJson(String name) {
     switch (name) {
@@ -74,6 +76,10 @@ enum RoomEventType implements _isc.SerializableModel {
         return RoomEventType.resultsRevealed;
       case 'roomEnded':
         return RoomEventType.roomEnded;
+      case 'participantRemoved':
+        return RoomEventType.participantRemoved;
+      case 'roomUpdated':
+        return RoomEventType.roomUpdated;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "RoomEventType"',

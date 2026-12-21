@@ -47,6 +47,7 @@ abstract final class VoteService {
         if (room.status == RoomStatus.ended) {
           throw cpError(CampusPulseErrorCode.roomEnded, 'This room has ended.');
         }
+        await Access.stillMember(session, participant, tx);
 
         // 3. The poll must belong to this room.
         final poll = await Poll.db.findFirstRow(

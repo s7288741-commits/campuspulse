@@ -471,6 +471,41 @@ class EndpointRoom extends _isc.EndpointRef {
   ///
   /// Errors (before any event): `invalidInput`, `roomNotFound`,
   /// `unauthorized`.
+  /// Host only: lock (refuse new joins) or unlock the room. Idempotent.
+  /// Errors: `forbidden`, `unauthorized`, `roomNotFound`, `roomEnded`.
+  /// Stream: everyone gets `roomUpdated` with the room's new state.
+  _ida.Future<_ixs2s59c.RoomInfo> setRoomLock(
+    String roomCode,
+    String hostToken,
+    bool locked,
+  ) => caller.callServerEndpoint<_ixs2s59c.RoomInfo>(
+    'room',
+    'setRoomLock',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'locked': locked,
+    },
+  );
+
+  /// Host only: remove a participant. Their token stops working (calls get
+  /// `participantRemoved`), their stream closes, earlier votes stay counted.
+  /// Idempotent. Errors: `forbidden`, `unauthorized`, `participantNotFound`.
+  /// Stream: everyone gets `participantRemoved` with the new count.
+  _ida.Future<_ir4z6bl1.RoomState> removeParticipant(
+    String roomCode,
+    String hostToken,
+    int participantId,
+  ) => caller.callServerEndpoint<_ir4z6bl1.RoomState>(
+    'room',
+    'removeParticipant',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'participantId': participantId,
+    },
+  );
+
   _ida.Stream<_ifzntme6.RoomEvent> streamRoom(
     String roomCode,
     String token,

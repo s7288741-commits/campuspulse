@@ -33,8 +33,13 @@ class LiveError implements Exception {
     api.CampusPulseErrorCode.roomNotFound:
         'We couldn\u2019t find that room. Check the code and try again.',
     api.CampusPulseErrorCode.roomEnded: 'This room has ended.',
-    api.CampusPulseErrorCode.nicknameTaken:
-        'Someone is already using that nickname.',
+    api.CampusPulseErrorCode.nicknameTaken: 'Name taken, try another.',
+    api.CampusPulseErrorCode.roomLocked:
+        'This room is locked. Ask the host to unlock it.',
+    api.CampusPulseErrorCode.participantRemoved:
+        'The host removed you from this room.',
+    api.CampusPulseErrorCode.participantNotFound:
+        'That person is no longer in this room.',
     api.CampusPulseErrorCode.unauthorized:
         'Your session for this room has expired. Join again with the code.',
     api.CampusPulseErrorCode.forbidden: 'You can\u2019t do that in this room.',
@@ -356,6 +361,24 @@ class LiveSession {
     }
   }
 
+  /// Host: lock (no new joins) or unlock the room.
+  Future<void> setRoomLock(String roomId, {required bool locked}) async {
+    final a = _need(roomId);
+    final info = await _call(
+      () => client.room.setRoomLock(a.code, a.token, locked),
+    );
+    _upsertRoom(info);
+  }
+
+  /// Host: remove a participant from the room (server-enforced).
+  Future<void> removeParticipant(String roomId, String participantId) async {
+    final a = _need(roomId);
+    final state = await _call(
+      () => client.room.removeParticipant(a.code, a.token, _int(participantId)),
+    );
+    _applyState(state);
+  }
+
   Future<void> endRoom(String roomId) async {
     final a = _need(roomId);
     final state = await _call(() => client.room.endRoom(a.code, a.token));
@@ -459,9 +482,14 @@ class LiveSession {
     if (_endedRooms.contains(roomId)) return; // closed for good
     if (error is api.CampusPulseException &&
         (error.code == api.CampusPulseErrorCode.unauthorized ||
-            error.code == api.CampusPulseErrorCode.roomNotFound)) {
+            error.code == api.CampusPulseErrorCode.roomNotFound ||
+            error.code == api.CampusPulseErrorCode.participantRemoved)) {
+      if (error.code == api.CampusPulseErrorCode.participantRemoved) {
+        _markRemoved(roomId);
+      }
       return; // the credential is no longer valid: do not retry
     }
+    if (_ref.read(removedRoomsProvider).contains(roomId)) return;
     // Back off 1, 2, 4, 8 then every 10 seconds. The next snapshot
     // replaces anything missed while disconnected.
     final seconds = _attempt >= 4 ? 10 : 1 << _attempt;
@@ -536,7 +564,27 @@ class LiveSession {
       case api.RoomEventType.roomEnded:
         _endedRooms.add(rid);
         if (e.room != null) _upsertRoom(e.room!);
+      case api.RoomEventType.participantRemoved:
+        final gone = e.participant;
+        if (gone == null) break;
+        final goneId = LiveMappers.id(gone.participantId);
+        _ref.read(participantsProvider.notifier).remove(goneId);
+        if (_access[rid]?.role == api.ViewerRole.participant &&
+            _ref.read(currentParticipantIdProvider) == goneId) {
+          _markRemoved(rid);
+        }
+      case api.RoomEventType.roomUpdated:
+        if (e.room != null) _upsertRoom(e.room!);
     }
+  }
+
+  /// The host removed this device's participant: forget the credential
+  /// (it no longer works) and stop following the room.
+  void _markRemoved(String roomId) {
+    _ref.read(removedRoomsProvider.notifier).add(roomId);
+    final a = _access.remove(roomId);
+    if (_streamRoomId == roomId) _disconnect();
+    if (a != null) unawaited(_store.forgetJoined(a.code));
   }
 
   // ------------------------------------------------- applying server data --

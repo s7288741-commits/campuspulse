@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
+import '../../core/widgets/live_feedback.dart';
+
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -56,6 +59,10 @@ class ParticipantsScreen extends ConsumerWidget {
                     Text(room.code, style: AppText.code(13, spacing: 3.6)),
                   ],
                 ),
+                if (AppConfig.isLive && room.status != RoomStatus.ended) ...[
+                  const SizedBox(height: 18),
+                  _LockSwitch(room: room),
+                ],
                 const SizedBox(height: 24),
                 HostRoomTabs(roomId: room.id, current: 'participants'),
                 const SizedBox(height: 28),
@@ -72,6 +79,19 @@ class ParticipantsScreen extends ConsumerWidget {
                               ParticipantTile(
                                 participant: people[i],
                                 showVoteState: hasLivePoll,
+                                trailing:
+                                    AppConfig.isLive &&
+                                        room.status != RoomStatus.ended
+                                    ? IconButton(
+                                        tooltip: 'Remove ${people[i].nickname}',
+                                        icon: const Icon(
+                                          Icons.person_remove_outlined,
+                                        ),
+                                        color: AppColors.textMuted,
+                                        onPressed: () =>
+                                            _remove(context, ref, people[i]),
+                                      )
+                                    : null,
                               ),
                               if (i != people.length - 1)
                                 Divider(height: 1, color: AppColors.line),
@@ -90,6 +110,73 @@ class ParticipantsScreen extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+Future<void> _remove(
+  BuildContext context,
+  WidgetRef ref,
+  Participant person,
+) async {
+  final ok = await ConfirmDialogs.removeParticipant(context, person.nickname);
+  if (!ok || !context.mounted) return;
+  await runLive(
+    context,
+    ref: ref,
+    (live) => live.removeParticipant(person.roomId, person.id),
+  );
+}
+
+/// Host switch: a locked room refuses new joins (checked by the server).
+class _LockSwitch extends ConsumerStatefulWidget {
+  const _LockSwitch({required this.room});
+  final Room room;
+
+  @override
+  ConsumerState<_LockSwitch> createState() => _LockSwitchState();
+}
+
+class _LockSwitchState extends ConsumerState<_LockSwitch> {
+  bool _busy = false;
+
+  Future<void> _toggle(bool locked) async {
+    setState(() => _busy = true);
+    await runLive(
+      context,
+      ref: ref,
+      (live) => live.setRoomLock(widget.room.id, locked: locked),
+    );
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = widget.room.locked;
+    return GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: Row(
+        children: [
+          Icon(
+            locked ? Icons.lock_rounded : Icons.lock_open_rounded,
+            color: locked ? AppColors.accent : AppColors.textMuted,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              locked
+                  ? 'Room locked: no one new can join'
+                  : 'Room open: anyone with the code can join',
+              style: AppText.sans(14.5, color: AppColors.text),
+            ),
+          ),
+          Semantics(
+            label: 'Lock room',
+            toggled: locked,
+            child: Switch(value: locked, onChanged: _busy ? null : _toggle),
+          ),
+        ],
+      ),
     );
   }
 }
