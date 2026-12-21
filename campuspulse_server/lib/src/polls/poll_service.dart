@@ -7,6 +7,7 @@ import '../generated/future_calls.dart';
 import '../generated/protocol.dart';
 import '../realtime/room_events.dart';
 import '../results/results_service.dart';
+import 'local_poll_expiry.dart';
 import 'poll_timing.dart';
 import 'poll_views.dart';
 
@@ -530,20 +531,31 @@ abstract final class PollService {
   /// Schedules the close for a running timer. Never fails the request: if
   /// scheduling fails, votes are still refused after the end time (each vote
   /// checks it) and clients still show the poll as closed (see PollViews).
+  /// Where the host runs no future calls (Serverpod Cloud's Starter plan),
+  /// an in-process timer sends the close instead ([LocalPollExpiry]).
   static Future<void> _scheduleExpiry(Session session, PollInfo poll) async {
     final endsAt = poll.timer?.endsAt;
     if (endsAt == null) return;
+    LocalPollExpiry.cancel(poll.pollId);
     try {
+      if (LocalPollExpiry.simulateNoFutureCalls) {
+        throw StateError('FutureCalls is not initialized.');
+      }
       await session.serverpod.futureCalls
           .callAtTime(endsAt, identifier: _expiryId(poll.pollId))
           .pollExpiryCall
           .closeIfExpired(poll.pollId);
-    } catch (e, stackTrace) {
+    } catch (e) {
       session.log(
-        'Could not schedule the timer end of poll ${poll.pollId}.',
-        level: LogLevel.error,
-        exception: e,
-        stackTrace: stackTrace,
+        'Future calls unavailable (${e.runtimeType}); the timer end of poll '
+        '${poll.pollId} uses an in-process timer.',
+        level: LogLevel.info,
+      );
+      LocalPollExpiry.arm(
+        session.serverpod,
+        poll.pollId,
+        endsAt,
+        closeIfExpired,
       );
     }
   }
@@ -551,6 +563,7 @@ abstract final class PollService {
   /// Removes a scheduled close that is no longer needed. Never fails the
   /// request: a stale call would find nothing to do anyway.
   static Future<void> _cancelExpiry(Session session, int pollId) async {
+    LocalPollExpiry.cancel(pollId);
     try {
       await session.serverpod.futureCalls.cancel(_expiryId(pollId));
     } catch (e, stackTrace) {
