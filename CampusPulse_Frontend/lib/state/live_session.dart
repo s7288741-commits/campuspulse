@@ -85,11 +85,8 @@ class LiveSession {
     : _store = store ?? CredentialStore(),
       client =
           client ??
-          (api.Client(
-            AppConfig.serverUrl.endsWith('/')
-                ? AppConfig.serverUrl
-                : '${AppConfig.serverUrl}/',
-          )..connectivityMonitor = FlutterConnectivityMonitor());
+          (api.Client(AppConfig.serverUrl)
+            ..connectivityMonitor = FlutterConnectivityMonitor());
 
   final Ref _ref;
   final api.Client client;

@@ -23,21 +23,26 @@ serverpod:
   enable_development_notifications: true
 
   scripts:
-    # Build the Flutter web app and copy it to the server's web directory.
+    # Build the CampusPulse web app (CampusPulse_Frontend) into the server's
+    # web/app directory, which the web server serves at /. The build uses
+    # CAMPUSPULSE_SERVER=auto: at start-up the app reads its API address from
+    # this server's /assets/assets/config.json, so one build works on any host.
+    # --no-web-resources-cdn bundles the Flutter engine files instead of
+    # loading them from a third-party CDN at run time.
     # Windows uses xcopy since flutter's --output flag doesn't work there.
     # See: https://github.com/flutter/flutter/issues/157886
     # On failure, clean and retry once to clear stale Flutter build caches.
     flutter_build:
       windows: >-
         (if exist web\app rmdir /S /Q web\app)
-        & cd /D ..\campuspulse_flutter
-        & set ARGS=web --base-href /
+        & cd /D ..\CampusPulse_Frontend
+        & set ARGS=web --release --base-href / --no-web-resources-cdn --dart-define=CAMPUSPULSE_SERVER=auto
         && (call flutter build %ARGS% || (flutter clean && call flutter build %ARGS%))
         && xcopy /E /I /Y build\web ..\campuspulse_server\web\app
       posix: |
         rm -rf ../campuspulse_server/web/app
-        cd ../campuspulse_flutter
-        set -- web --base-href / --output ../campuspulse_server/web/app
+        cd ../CampusPulse_Frontend
+        set -- web --release --base-href / --no-web-resources-cdn --dart-define=CAMPUSPULSE_SERVER=auto --output ../campuspulse_server/web/app
         flutter build "$@" || { flutter clean && flutter build "$@"; }
 
   # Companion Flutter apps that `serverpod start` can launch (Ctrl+R), keyed
