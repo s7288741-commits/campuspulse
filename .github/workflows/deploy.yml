@@ -1,14 +1,20 @@
 name: Deploy to Serverpod Cloud
 
-# Deploys the server when commits land on the `deploy` branch, or when run
-# manually from the Actions tab. One-time setup:
+# Deploys the server and the web app to the Serverpod Cloud project
+# `campuspulse-live` (see campuspulse_server/scloud.yaml) when commits land
+# on the `deploy` branch, or when run manually from the Actions tab.
 #
-#   1. In campuspulse_server, run `serverpod cloud launch` and commit the
-#      scloud.yaml it creates.
-#   2. Run `serverpod cloud auth create-token` and add the token as a
-#      repository secret named SERVERPOD_CLOUD_TOKEN. Tokens expire after 30
-#      days without use unless created with `--no-idle-ttl`.
-#   3. Push to the deploy branch: `git push origin main:deploy`.
+#   Web app: https://campuspulse-live.serverpod.space/
+#   API:     https://campuspulse-live.api.serverpod.space/
+#
+# One-time setup: create a personal access token in the Cloud console
+# (Account settings > Security) and add it as the repository secret
+# SERVERPOD_CLOUD_TOKEN. Then deploy with `git push origin main:deploy`.
+# Tokens expire after 30 days without use unless created without an idle
+# limit.
+#
+# The database password and the server config are supplied by Serverpod
+# Cloud; passwords.yaml and config/*.yaml are never uploaded (.scloudignore).
 #
 # https://docs.serverpod.dev/cloud/guides/deploy-from-ci-with-github-actions
 
@@ -49,6 +55,43 @@ jobs:
           # `dart install` puts executables in the Dart data home, which is not
           # on the PATH of a GitHub runner.
           echo "${XDG_STATE_HOME:-$HOME/.local/state}/Dart/install/bin" >> "$GITHUB_PATH"
+
+      - name: Install Serverpod Cloud CLI
+        run: dart pub global activate serverpod_cloud_cli
+
+      # Poll timers close through future calls. Checking every second instead
+      # of the default 5 s makes "time's up" reach devices promptly. This is
+      # the Cloud equivalent of futureCall.scanInterval in production.yaml,
+      # which Cloud does not read. Not a secret, so a plain variable.
+      - name: Set the future-call scan interval
+        working-directory: campuspulse_server
+        env:
+          SERVERPOD_CLOUD_TOKEN: ${{secrets.SERVERPOD_CLOUD_TOKEN}}
+        run: scloud --no-analytics --non-interactive variable set SERVERPOD_FUTURE_CALL_SCAN_INTERVAL 1000
+
+      # Dry run: runs the pre-deploy hooks and builds the exact upload
+      # package without deploying. The job stops if the package holds a
+      # password file, a local override or an environment config (Cloud
+      # supplies those), or if the web app, migrations or generated code are
+      # missing. The file list is printed for the record.
+      - name: Check the upload package (dry run)
+        working-directory: campuspulse_server
+        env:
+          SERVERPOD_CLOUD_TOKEN: ${{secrets.SERVERPOD_CLOUD_TOKEN}}
+        run: |
+          pkg="$RUNNER_TEMP/upload.zip"
+          scloud --no-analytics --non-interactive deploy --wet-run --output "$pkg"
+          unzip -Z1 "$pkg" | sort > "$RUNNER_TEMP/upload.txt"
+          echo "Files in the upload package: $(wc -l < "$RUNNER_TEMP/upload.txt")"
+          cat "$RUNNER_TEMP/upload.txt"
+          if grep -nE '(^|/)(passwords\.yaml|pubspec_overrides\.yaml|firebase_service_account_key\.json|google_client_secret\.json|\.env[^/]*)$|(^|/)config/(production|staging|development|test)\.yaml$' "$RUNNER_TEMP/upload.txt"; then
+            echo "::error::A file that must never be uploaded is in the package."
+            exit 1
+          fi
+          for required in 'web/app/index\.html$' 'web/app/main\.dart\.js$' '(^|/)migrations/[^/]+/migration\.sql$' 'lib/src/generated/protocol\.dart$'; do
+            grep -qE "$required" "$RUNNER_TEMP/upload.txt" || { echo "::error::Missing from the package: $required"; exit 1; }
+          done
+          echo "Upload package check passed."
 
       - uses: serverpod/serverpod_cloud_deploy@v1
         with:
