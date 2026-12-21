@@ -44,6 +44,27 @@ abstract final class LiveMappers {
     api.PollStatus.revealed => PollStatus.revealed,
   };
 
+  static PollKind kind(api.PollKind k) => switch (k) {
+    api.PollKind.choice => PollKind.choice,
+    api.PollKind.multiChoice => PollKind.multiChoice,
+    api.PollKind.rating => PollKind.rating,
+    api.PollKind.wordCloud => PollKind.wordCloud,
+    api.PollKind.quiz => PollKind.quiz,
+  };
+
+  static api.PollKind apiKind(PollKind k) => switch (k) {
+    PollKind.choice => api.PollKind.choice,
+    PollKind.multiChoice => api.PollKind.multiChoice,
+    PollKind.rating => api.PollKind.rating,
+    PollKind.wordCloud => api.PollKind.wordCloud,
+    PollKind.quiz => api.PollKind.quiz,
+  };
+
+  static List<WordCount> words(api.PollResults r) => [
+    for (final w in r.words ?? const <api.WordCount>[])
+      WordCount(w.word, w.count),
+  ];
+
   static PollTimer? timer(api.PollTimerInfo? t) => t == null
       ? null
       : PollTimer(
@@ -61,8 +82,9 @@ abstract final class LiveMappers {
     api.PollResults? results,
     int? totalVotes,
   }) {
+    final mine = results != null && results.pollId == p.pollId;
     final counts = <int, int>{
-      if (results != null && results.pollId == p.pollId)
+      if (mine)
         for (final o in results.options) o.optionId: o.votes,
     };
     final options = [...p.options]
@@ -75,15 +97,17 @@ abstract final class LiveMappers {
       createdAt: (p.startedAt ?? p.createdAt).toLocal(),
       eligible: p.eligibleCount,
       timer: timer(p.timer),
-      reportedTotal: results?.pollId == p.pollId
-          ? results!.totalVotes
-          : totalVotes,
+      kind: kind(p.kind),
+      average: mine ? results.average : null,
+      words: mine ? words(results) : const [],
+      reportedTotal: mine ? results.totalVotes : totalVotes,
       options: [
         for (final o in options)
           PollOption(
             id: id(o.optionId),
             label: o.optionText,
             votes: counts[o.optionId] ?? 0,
+            isCorrect: o.isCorrect,
           ),
       ],
     );
@@ -98,9 +122,30 @@ abstract final class LiveMappers {
         ? incoming.reportedTotal
         : known.totalVotes;
     return incoming.copyWith(
-      options: hasCounts ? incoming.options : known.options,
+      // Counts the viewer already saw are kept; whether an option is the
+      // right answer always comes from the newest server message.
+      options: hasCounts
+          ? incoming.options
+          : [
+              for (final o in incoming.options)
+                PollOption(
+                  id: o.id,
+                  label: o.label,
+                  votes: _votesOf(known, o.id),
+                  isCorrect: o.isCorrect,
+                ),
+            ],
       reportedTotal: total,
+      average: hasCounts ? null : known.average,
+      words: hasCounts ? null : known.words,
     );
+  }
+
+  static int _votesOf(Poll p, String optionId) {
+    for (final o in p.options) {
+      if (o.id == optionId) return o.votes;
+    }
+    return 0;
   }
 
   static QuestionStatus questionStatus(api.QuestionStatus s) => switch (s) {

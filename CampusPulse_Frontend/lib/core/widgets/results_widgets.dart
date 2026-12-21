@@ -9,6 +9,31 @@ import '../utils/plural.dart';
 
 String percentLabel(double v) => '${(v * 100).round()}%';
 
+/// Options drawn in gold: the right answer of a revealed quiz, otherwise
+/// the options with the most votes.
+Set<String> highlightedOptions(Poll poll) {
+  final correct = poll.correctOption;
+  if (correct != null) return {correct.id};
+  return poll.leaders.map((o) => o.id).toSet();
+}
+
+/// What this device stored as its answer, as option ids (a multiChoice
+/// answer is several ids joined by commas; a word answer has none).
+Set<String> answerIds(Poll poll, String? stored) {
+  if (stored == null || !poll.kind.hasOptions) return const {};
+  return stored.split(',').toSet();
+}
+
+/// A line under the results that explains how to read them, or null.
+String? resultsNote(Poll poll) => switch (poll.kind) {
+  PollKind.multiChoice =>
+    'People could pick more than one answer, so the shares can add up to '
+        'more than 100%.',
+  PollKind.quiz when poll.correctOption == null =>
+    'The right answer is shown when the host reveals the results.',
+  _ => null,
+};
+
 /// Vertical bar chart of vote counts per option (fl_chart). Leaders are gold.
 class ResultsBarChart extends StatelessWidget {
   const ResultsBarChart({super.key, required this.poll, this.height = 240});
@@ -17,7 +42,8 @@ class ResultsBarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final leaders = poll.leaders.map((o) => o.id).toSet();
+    if (poll.kind == PollKind.wordCloud) return WordCloudView(poll: poll);
+    final leaders = highlightedOptions(poll);
     final maxVotes = poll.options
         .map((o) => o.votes)
         .fold<int>(0, (a, b) => a > b ? a : b);
@@ -111,14 +137,34 @@ class ResultsBarChart extends StatelessWidget {
 class ResultsRows extends StatelessWidget {
   const ResultsRows({super.key, required this.poll, this.myOptionId});
   final Poll poll;
+
+  /// This device's stored answer (see [answerIds]).
   final String? myOptionId;
 
   @override
   Widget build(BuildContext context) {
-    final leaders = poll.leaders.map((o) => o.id).toSet();
-    final ranked = [...poll.options]..sort((a, b) => b.votes - a.votes);
+    if (poll.kind == PollKind.wordCloud) {
+      return WordCloudView(poll: poll, mine: myOptionId);
+    }
+    final leaders = highlightedOptions(poll);
+    final mine = answerIds(poll, myOptionId);
+    // A scale reads in its own order; other polls are ranked.
+    final ranked = poll.kind == PollKind.rating
+        ? poll.options
+        : ([...poll.options]..sort((a, b) => b.votes - a.votes));
+    final note = resultsNote(poll);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (poll.kind == PollKind.rating && poll.average != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 18),
+            child: Text(
+              'Average ${poll.average!.toStringAsFixed(1)} on a scale of '
+              '${poll.options.first.label} to ${poll.options.last.label}',
+              style: AppText.serif(22, color: AppColors.accentLight),
+            ),
+          ),
         for (final o in ranked)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
@@ -140,10 +186,17 @@ class ResultsRows extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (o.id == myOptionId) ...[
+                    if (o.isCorrect ?? false) ...[
                       const SizedBox(width: 8),
                       Text(
-                        'YOUR VOTE',
+                        'RIGHT ANSWER',
+                        style: AppText.label(color: AppColors.accent, size: 10),
+                      ),
+                    ],
+                    if (mine.contains(o.id)) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        mine.length > 1 ? 'YOUR PICK' : 'YOUR VOTE',
                         style: AppText.label(color: AppColors.accent, size: 10),
                       ),
                     ],
@@ -172,6 +225,58 @@ class ResultsRows extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        if (note != null) Text(note, style: AppText.caption()),
+      ],
+    );
+  }
+}
+
+/// Word-cloud answers as words sized by how many people gave them.
+class WordCloudView extends StatelessWidget {
+  const WordCloudView({super.key, required this.poll, this.mine});
+  final Poll poll;
+
+  /// This device's own answer, marked if it is among the words.
+  final String? mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = poll.words;
+    if (words.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Text(
+          poll.totalVotes == 0
+              ? 'No answers yet.'
+              : 'Answers appear here when the host reveals them.',
+          style: AppText.body(color: AppColors.textMuted),
+        ),
+      );
+    }
+    final top = words.first.count;
+    final own = mine?.toLowerCase().trim();
+    return Wrap(
+      spacing: 14,
+      runSpacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final w in words)
+          Semantics(
+            label: '${w.word}, ${plural(w.count, 'person', 'people')}',
+            child: ExcludeSemantics(
+              child: Text(
+                w.word,
+                style: AppText.serif(
+                  16 + 22 * (w.count / top),
+                  color: w.count == top
+                      ? AppColors.accentLight
+                      : w.word == own
+                      ? AppColors.accent
+                      : AppColors.text,
+                ),
+              ),
             ),
           ),
       ],
@@ -228,6 +333,18 @@ class ParticipationDonut extends StatelessWidget {
 
 /// Plain-language headline for the result: winner, tie, or no votes.
 String resultHeadline(Poll poll) {
+  if (poll.totalVotes == 0) return 'No votes were cast';
+  switch (poll.kind) {
+    case PollKind.rating when poll.average != null:
+      return 'Average ${poll.average!.toStringAsFixed(1)} '
+          'of ${poll.options.last.label}';
+    case PollKind.wordCloud:
+      return poll.words.isEmpty ? 'Answers are in' : poll.words.first.word;
+    case PollKind.quiz when poll.correctOption != null:
+      return 'Answer: ${poll.correctOption!.label}';
+    default:
+      break;
+  }
   final l = poll.leaders;
   if (l.isEmpty) return 'No votes were cast';
   if (l.length > 1) return 'A tie: ${l.map((o) => o.label).join(' & ')}';

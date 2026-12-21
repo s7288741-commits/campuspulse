@@ -68,6 +68,25 @@ class _CreatorState extends ConsumerState<_Creator> {
   String? _countError;
   bool _loading = false;
   bool _saving = false;
+
+  /// Poll kind (live mode only; demo mode makes single-choice polls).
+  PollKind _kind = PollKind.choice;
+
+  /// Quiz: index of the right option.
+  int? _correct;
+  String? _correctError;
+  int _ratingMin = 1;
+  int _ratingMax = 5;
+
+  void _pickKind(PollKind k) => setState(() {
+    _kind = k;
+    _correctError = null;
+    _optionErrors = {};
+    _countError = null;
+  });
+
+  bool get _usesOptionFields =>
+      _kind != PollKind.rating && _kind != PollKind.wordCloud;
   int? _duration;
   String? _durationError;
 
@@ -107,6 +126,11 @@ class _CreatorState extends ConsumerState<_Creator> {
 
   void _removeOption(int i) {
     if (_options.length <= _minOptions) return;
+    if (_correct != null) {
+      _correct = _correct == i
+          ? null
+          : (_correct! > i ? _correct! - 1 : _correct);
+    }
     final c = _options.removeAt(i);
     _keys.removeAt(i);
     setState(() => _optionErrors = {});
@@ -142,6 +166,26 @@ class _CreatorState extends ConsumerState<_Creator> {
   /// The option texts when the form is valid; otherwise shows the errors
   /// and returns null.
   List<String>? _validTexts({bool checkDuration = true}) {
+    if (checkDuration && _durationError != null) {
+      setState(() {});
+      return null;
+    }
+    final qOnly = Validators.pollQuestion(_question.text);
+    if (!_usesOptionFields) {
+      if (qOnly != null) {
+        setState(() => _questionError = qOnly);
+        return null;
+      }
+      return const [];
+    }
+    if (_kind == PollKind.quiz &&
+        (_correct == null || _correct! >= _options.length)) {
+      setState(() {
+        _questionError = qOnly;
+        _correctError = 'Tap a letter to mark the right answer.';
+      });
+      return null;
+    }
     final texts = _options.map((c) => c.text).toList();
     final qError = Validators.pollQuestion(_question.text);
     final oErrors = Validators.pollOptionErrors(texts);
@@ -175,6 +219,10 @@ class _CreatorState extends ConsumerState<_Creator> {
             roomId: widget.room.id,
             question: _question.text,
             options: texts,
+            kind: _kind,
+            correctOption: _kind == PollKind.quiz ? _correct : null,
+            ratingMin: _kind == PollKind.rating ? _ratingMin : null,
+            ratingMax: _kind == PollKind.rating ? _ratingMax : null,
           );
       if (!mounted) return;
       final queued = ref
@@ -242,6 +290,10 @@ class _CreatorState extends ConsumerState<_Creator> {
             question: _question.text,
             options: texts,
             durationSeconds: _duration,
+            kind: _kind,
+            correctOption: _kind == PollKind.quiz ? _correct : null,
+            ratingMin: _kind == PollKind.rating ? _ratingMin : null,
+            ratingMax: _kind == PollKind.rating ? _ratingMax : null,
           );
       if (!mounted) return;
       context.go(AppRoutes.hostPoll(widget.room.id, poll.id));
@@ -296,107 +348,207 @@ class _CreatorState extends ConsumerState<_Creator> {
                     }
                   },
                 ),
-                const SizedBox(height: 26),
-                Text(
-                  'ANSWER OPTIONS',
-                  style: AppText.label(
-                    size: 11.5,
-                    color: AppColors.textMuted,
-                    spacing: 2.8,
+                if (AppConfig.isLive) ...[
+                  const SizedBox(height: 26),
+                  Text(
+                    'POLL TYPE',
+                    style: AppText.label(
+                      size: 11.5,
+                      color: AppColors.textMuted,
+                      spacing: 2.8,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                for (var i = 0; i < _options.length; i++)
-                  Padding(
-                    key: _keys[i],
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withValues(alpha: 0.08),
-                            ),
-                            child: Text(
-                              optionLetter(i),
-                              style: AppText.label(
-                                size: 13,
-                                color: AppColors.textMuted,
-                                spacing: 0,
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final k in PollKind.values)
+                        // One type at a time: announced as radio buttons.
+                        Semantics(
+                          inMutuallyExclusiveGroup: true,
+                          checked: _kind == k,
+                          label: k.label,
+                          onTap: _loading || _saving
+                              ? null
+                              : () => _pickKind(k),
+                          excludeSemantics: true,
+                          child: ChoiceChip(
+                            label: Text(k.label),
+                            selected: _kind == k,
+                            onSelected: _loading || _saving
+                                ? null
+                                : (_) => _pickKind(k),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (_kind == PollKind.rating) ...[
+                  const SizedBox(height: 26),
+                  _ScaleFields(
+                    min: _ratingMin,
+                    max: _ratingMax,
+                    onChanged: (min, max) => setState(() {
+                      _ratingMin = min;
+                      _ratingMax = max;
+                    }),
+                  ),
+                ],
+                if (_kind == PollKind.wordCloud) ...[
+                  const SizedBox(height: 22),
+                  Text(
+                    'People answer with a word or a short phrase (up to 3 '
+                    'words). Matching answers are counted together.',
+                    style: AppText.body(),
+                  ),
+                ],
+                if (_usesOptionFields) ...[
+                  const SizedBox(height: 26),
+                  Text(
+                    'ANSWER OPTIONS',
+                    style: AppText.label(
+                      size: 11.5,
+                      color: AppColors.textMuted,
+                      spacing: 2.8,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_kind == PollKind.quiz)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        _correctError ??
+                            'Tap a letter to mark the right answer. Nobody sees '
+                                'it until you reveal the results.',
+                        style: AppText.caption(
+                          color: _correctError != null
+                              ? AppColors.danger
+                              : AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  for (var i = 0; i < _options.length; i++)
+                    Padding(
+                      key: _keys[i],
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Semantics(
+                              button: _kind == PollKind.quiz,
+                              selected: _kind == PollKind.quiz && _correct == i,
+                              label: _kind == PollKind.quiz
+                                  ? 'Mark option ${optionLetter(i)} as the right '
+                                        'answer'
+                                  : null,
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: _kind != PollKind.quiz
+                                    ? null
+                                    : () => setState(() {
+                                        _correct = i;
+                                        _correctError = null;
+                                      }),
+                                child: Container(
+                                  width: 32,
+                                  height: 32,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color:
+                                        _kind == PollKind.quiz && _correct == i
+                                        ? AppColors.accent
+                                        : Colors.white.withValues(alpha: 0.08),
+                                  ),
+                                  child: _kind == PollKind.quiz && _correct == i
+                                      ? const Icon(
+                                          Icons.check_rounded,
+                                          size: 18,
+                                          color: AppColors.navy,
+                                        )
+                                      : Text(
+                                          optionLetter(i),
+                                          style: AppText.label(
+                                            size: 13,
+                                            color: AppColors.textMuted,
+                                            spacing: 0,
+                                          ),
+                                        ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: GTextField(
-                            controller: _options[i],
-                            hint: 'Option ${optionLetter(i)}',
-                            maxLength: 80,
-                            errorText: _optionErrors[i],
-                            textInputAction: i == _options.length - 1
-                                ? TextInputAction.done
-                                : TextInputAction.next,
-                            onChanged: (_) {
-                              if (_optionErrors.containsKey(i)) {
-                                setState(
-                                  () =>
-                                      _optionErrors = {..._optionErrors}
-                                        ..remove(i),
-                                );
-                              }
-                            },
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: IconButton(
-                            tooltip: _options.length <= _minOptions
-                                ? 'A poll needs at least $_minOptions options'
-                                : 'Remove option',
-                            onPressed: _options.length <= _minOptions
-                                ? null
-                                : () => _removeOption(i),
-                            icon: const Icon(Icons.close_rounded),
-                            color: AppColors.textMuted,
-                            disabledColor: AppColors.textMuted.withValues(
-                              alpha: 0.25,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: GTextField(
+                              controller: _options[i],
+                              hint: 'Option ${optionLetter(i)}',
+                              maxLength: 80,
+                              errorText: _optionErrors[i],
+                              textInputAction: i == _options.length - 1
+                                  ? TextInputAction.done
+                                  : TextInputAction.next,
+                              onChanged: (_) {
+                                if (_optionErrors.containsKey(i)) {
+                                  setState(
+                                    () =>
+                                        _optionErrors = {..._optionErrors}
+                                          ..remove(i),
+                                  );
+                                }
+                              },
                             ),
                           ),
-                        ),
-                      ],
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: IconButton(
+                              tooltip: _options.length <= _minOptions
+                                  ? 'A poll needs at least $_minOptions options'
+                                  : 'Remove option',
+                              onPressed: _options.length <= _minOptions
+                                  ? null
+                                  : () => _removeOption(i),
+                              icon: const Icon(Icons.close_rounded),
+                              color: AppColors.textMuted,
+                              disabledColor: AppColors.textMuted.withValues(
+                                alpha: 0.25,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                if (_countError != null) ...[
-                  InlineBanner(message: _countError!, tone: FeedbackTone.error),
-                  const SizedBox(height: 12),
-                ],
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    SecondaryButton(
-                      label: 'Add option',
-                      icon: Icons.add_rounded,
-                      compact: true,
-                      onPressed: _options.length >= _maxOptions
-                          ? null
-                          : _addOption,
+                  if (_countError != null) ...[
+                    InlineBanner(
+                      message: _countError!,
+                      tone: FeedbackTone.error,
                     ),
-                    GhostButton(
-                      label: 'Use an example',
-                      icon: Icons.auto_awesome_rounded,
-                      compact: true,
-                      onPressed: _useExample,
-                    ),
+                    const SizedBox(height: 12),
                   ],
-                ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      SecondaryButton(
+                        label: 'Add option',
+                        icon: Icons.add_rounded,
+                        compact: true,
+                        onPressed: _options.length >= _maxOptions
+                            ? null
+                            : _addOption,
+                      ),
+                      GhostButton(
+                        label: 'Use an example',
+                        icon: Icons.auto_awesome_rounded,
+                        compact: true,
+                        onPressed: _useExample,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -472,7 +624,13 @@ class _CreatorState extends ConsumerState<_Creator> {
         PollPreview(
           roomName: room.name,
           question: _question.text,
-          options: [for (final c in _options) c.text],
+          options: switch (_kind) {
+            PollKind.rating => [
+              for (var v = _ratingMin; v <= _ratingMax; v++) '$v',
+            ],
+            PollKind.wordCloud => const ['A word or a short phrase'],
+            _ => [for (final c in _options) c.text],
+          },
           durationSeconds: _duration,
         ),
       ],
@@ -505,6 +663,47 @@ class _CreatorState extends ConsumerState<_Creator> {
                 children: [form, const SizedBox(height: 48), preview],
               ),
       ),
+    );
+  }
+}
+
+/// Rating scale ends: from 0 or 1 up to 2-10.
+class _ScaleFields extends StatelessWidget {
+  const _ScaleFields({
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+  final int min;
+  final int max;
+  final void Function(int min, int max) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 18,
+      runSpacing: 12,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('Scale from', style: AppText.body()),
+        DropdownButton<int>(
+          value: min,
+          items: [
+            for (final v in [0, 1])
+              DropdownMenuItem(value: v, child: Text('$v')),
+          ],
+          onChanged: (v) => onChanged(v ?? min, max),
+        ),
+        Text('to', style: AppText.body()),
+        DropdownButton<int>(
+          value: max,
+          items: [
+            for (var v = 2; v <= 10; v++)
+              DropdownMenuItem(value: v, child: Text('$v')),
+          ],
+          onChanged: (v) => onChanged(min, v ?? max),
+        ),
+      ],
     );
   }
 }

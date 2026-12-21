@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/validation/validators.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
 import '../../state/actions.dart';
@@ -65,6 +66,48 @@ class _VotingState extends ConsumerState<_Voting> {
   bool _loading = false;
   bool _redirected = false;
 
+  /// multiChoice: the options picked so far.
+  final Set<String> _picked = {};
+
+  /// wordCloud: the answer being typed.
+  final TextEditingController _word = TextEditingController();
+
+  @override
+  void dispose() {
+    _word.dispose();
+    super.dispose();
+  }
+
+  /// Sends the answer for a multiChoice or wordCloud poll (live only).
+  Future<VoteResult?> _submitOther() async {
+    final poll = widget.poll;
+    if (poll.kind == PollKind.multiChoice) {
+      if (_picked.isEmpty) {
+        setState(() => _error = 'Pick at least one answer.');
+        return null;
+      }
+      final ordered = [
+        for (final o in poll.options)
+          if (_picked.contains(o.id)) o.id,
+      ];
+      setState(() {
+        _error = null;
+        _loading = true;
+      });
+      return ref.read(liveSessionProvider).submitChoices(poll, ordered);
+    }
+    final error = Validators.wordAnswer(_word.text);
+    if (error != null) {
+      setState(() => _error = error);
+      return null;
+    }
+    setState(() {
+      _error = null;
+      _loading = true;
+    });
+    return ref.read(liveSessionProvider).submitText(poll, _word.text);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -75,6 +118,22 @@ class _VotingState extends ConsumerState<_Voting> {
 
   Future<void> _submit() async {
     if (_loading) return;
+    final kind = widget.poll.kind;
+    if (kind == PollKind.multiChoice || kind == PollKind.wordCloud) {
+      final VoteResult? result;
+      try {
+        result = await _submitOther();
+      } on LiveError catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = e.message;
+        });
+        return;
+      }
+      if (result == null || !mounted) return;
+      return _after(result);
+    }
     final selected = ref.read(selectedOptionProvider);
     if (selected == null || !widget.poll.options.any((o) => o.id == selected)) {
       setState(() => _error = 'Choose an answer before you submit.');
@@ -109,6 +168,10 @@ class _VotingState extends ConsumerState<_Voting> {
         participantId: widget.me?.id,
       );
     }
+    _after(result);
+  }
+
+  void _after(VoteResult result) {
     if (result == VoteResult.alreadyVoted) {
       context.go(AppRoutes.participantSubmitted(widget.poll.id));
       return;
@@ -224,33 +287,72 @@ class _VotingState extends ConsumerState<_Voting> {
               child: Text(poll.question, style: AppText.headlineSm(context)),
             ),
             const SizedBox(height: 28),
-            for (var i = 0; i < poll.options.length; i++)
-              FadeIn(
-                delay: Duration(milliseconds: 180 + i * 70),
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: PollOptionCard(
-                    index: i,
-                    label: poll.options[i].label,
-                    selected: selected == poll.options[i].id,
-                    onTap: _loading
-                        ? null
-                        : () {
-                            ref
-                                .read(selectedOptionProvider.notifier)
-                                .set(poll.options[i].id);
-                            if (_error != null) setState(() => _error = null);
-                          },
+            if (poll.kind == PollKind.multiChoice)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Text('Pick all that apply.', style: AppText.caption()),
+              ),
+            if (poll.kind == PollKind.wordCloud)
+              GTextField(
+                label: 'Your answer',
+                hint: 'A word or a short phrase',
+                controller: _word,
+                maxLength: Validators.wordMaxLength,
+                autofocus: true,
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+              )
+            else if (poll.kind == PollKind.rating)
+              _ScalePicker(
+                poll: poll,
+                selected: selected,
+                onPick: _loading
+                    ? null
+                    : (id) {
+                        ref.read(selectedOptionProvider.notifier).set(id);
+                        if (_error != null) setState(() => _error = null);
+                      },
+              )
+            else
+              for (var i = 0; i < poll.options.length; i++)
+                FadeIn(
+                  delay: Duration(milliseconds: 180 + i * 70),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: PollOptionCard(
+                      index: i,
+                      label: poll.options[i].label,
+                      selected: poll.kind == PollKind.multiChoice
+                          ? _picked.contains(poll.options[i].id)
+                          : selected == poll.options[i].id,
+                      onTap: _loading
+                          ? null
+                          : () {
+                              final id = poll.options[i].id;
+                              if (poll.kind == PollKind.multiChoice) {
+                                setState(() {
+                                  if (!_picked.remove(id)) _picked.add(id);
+                                });
+                              } else {
+                                ref
+                                    .read(selectedOptionProvider.notifier)
+                                    .set(id);
+                              }
+                              if (_error != null) setState(() => _error = null);
+                            },
+                    ),
                   ),
                 ),
-              ),
             if (_error != null) ...[
               const SizedBox(height: 4),
               InlineBanner(message: _error!, tone: FeedbackTone.error),
             ],
             const SizedBox(height: 20),
             PrimaryButton(
-              label: 'Submit vote',
+              label: poll.kind == PollKind.wordCloud
+                  ? 'Submit answer'
+                  : 'Submit vote',
               expand: true,
               loading: _loading,
               onPressed: (poll.timer?.isPaused ?? false) ? null : _submit,
@@ -267,6 +369,66 @@ class _VotingState extends ConsumerState<_Voting> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A rating scale: one compact button per number, low to high.
+class _ScalePicker extends StatelessWidget {
+  const _ScalePicker({
+    required this.poll,
+    required this.selected,
+    required this.onPick,
+  });
+  final Poll poll;
+  final String? selected;
+  final ValueChanged<String>? onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final o in poll.options)
+              Semantics(
+                button: true,
+                selected: selected == o.id,
+                label: 'Rate ${o.label}',
+                child: ExcludeSemantics(
+                  child: ChoiceChip(
+                    label: Text(o.label, style: AppText.serif(20)),
+                    selected: selected == o.id,
+                    showCheckmark: false,
+                    selectedColor: AppColors.accent.withValues(alpha: 0.28),
+                    side: BorderSide(
+                      color: selected == o.id
+                          ? AppColors.accent
+                          : AppColors.line,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    onSelected: onPick == null ? null : (_) => onPick!(o.id),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Lowest', style: AppText.caption()),
+            Text('Highest', style: AppText.caption()),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -282,6 +282,10 @@ class LiveSession {
     required String question,
     required List<String> options,
     int? durationSeconds,
+    PollKind kind = PollKind.choice,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
   }) async {
     final a = _need(roomId);
     final info = await _call(
@@ -291,6 +295,10 @@ class LiveSession {
         Validators.normalize(question),
         [for (final o in options) Validators.normalize(o)],
         durationSeconds: durationSeconds,
+        kind: LiveMappers.apiKind(kind),
+        correctOption: correctOption,
+        ratingMin: ratingMin,
+        ratingMax: ratingMax,
       ),
     );
     final poll = _upsertPoll(_int(roomId), info, totalVotes: 0);
@@ -305,6 +313,10 @@ class LiveSession {
     required String roomId,
     required String question,
     required List<String> options,
+    PollKind kind = PollKind.choice,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
   }) async {
     final a = _need(roomId);
     final info = await _call(
@@ -313,6 +325,10 @@ class LiveSession {
         a.token,
         Validators.normalize(question),
         [for (final o in options) Validators.normalize(o)],
+        kind: LiveMappers.apiKind(kind),
+        correctOption: correctOption,
+        ratingMin: ratingMin,
+        ratingMax: ratingMax,
       ),
     );
     return _upsertPoll(_int(roomId), info, totalVotes: 0);
@@ -381,19 +397,48 @@ class LiveSession {
     _applyResults(poll.id, results, status: PollStatus.revealed);
   }
 
-  /// One vote; the server decides whether it counts.
-  Future<VoteResult> submitVote(Poll poll, String optionId) async {
+  /// One vote (choice, rating, quiz); the server decides whether it counts.
+  Future<VoteResult> submitVote(Poll poll, String optionId) => _answer(
+    poll,
+    optionId,
+    (a) =>
+        client.poll.submitVote(a.code, a.token, _int(poll.id), _int(optionId)),
+  );
+
+  /// One or more options of a multiChoice poll.
+  Future<VoteResult> submitChoices(Poll poll, List<String> optionIds) =>
+      _answer(
+        poll,
+        optionIds.join(','),
+        (a) => client.poll.submitChoices(a.code, a.token, _int(poll.id), [
+          for (final o in optionIds) _int(o),
+        ]),
+      );
+
+  /// A short text answer to a word-cloud poll. Bad input (too long,
+  /// empty) is a [LiveError] with the server's message.
+  Future<VoteResult> submitText(Poll poll, String text) => _answer(
+    poll,
+    Validators.normalize(text),
+    (a) => client.poll.submitText(
+      a.code,
+      a.token,
+      _int(poll.id),
+      Validators.normalize(text),
+    ),
+  );
+
+  /// [stored] is what this device remembers as its answer: an option id,
+  /// option ids joined by commas, or the text.
+  Future<VoteResult> _answer(
+    Poll poll,
+    String stored,
+    Future<api.VoteReceipt> Function(_Access a) request,
+  ) async {
     final a = _need(poll.roomId);
     try {
-      final receipt = await _call(
-        () => client.poll.submitVote(
-          a.code,
-          a.token,
-          _int(poll.id),
-          _int(optionId),
-        ),
-      );
-      _ref.read(submittedVotesProvider.notifier).submit(poll.id, optionId);
+      final receipt = await _call(() => request(a));
+      _ref.read(submittedVotesProvider.notifier).submit(poll.id, stored);
       _raiseTotal(poll.id, receipt.totalVotes);
       return VoteResult.accepted;
     } on LiveError catch (e) {
@@ -406,6 +451,13 @@ class LiveSession {
         _ => throw e,
       };
     }
+  }
+
+  /// The room's quiz leaderboard, computed by the server from stored
+  /// points (revealed quizzes only).
+  Future<api.Leaderboard> leaderboard(String roomId) {
+    final a = _need(roomId);
+    return _call(() => client.quiz.getLeaderboard(a.code, a.token));
   }
 
   /// Host: lock (no new joins) or unlock the room.
@@ -689,11 +741,17 @@ class LiveSession {
       _ref
           .read(currentPollIdProvider.notifier)
           .set(LiveMappers.id(current.pollId));
-      final mine = s.viewerVoteOptionId;
-      if (mine != null) {
+      final optionId = s.viewerVoteOptionId;
+      final picked = s.viewerVoteOptionIds;
+      final stored = optionId != null
+          ? LiveMappers.id(optionId)
+          : picked != null
+          ? picked.map(LiveMappers.id).join(',')
+          : s.viewerVoteText;
+      if (s.viewerAnswered && stored != null) {
         _ref
             .read(submittedVotesProvider.notifier)
-            .submit(LiveMappers.id(current.pollId), LiveMappers.id(mine));
+            .submit(LiveMappers.id(current.pollId), stored);
       }
     }
 
@@ -795,6 +853,8 @@ class LiveSession {
       known.copyWith(
         status: status,
         reportedTotal: results.totalVotes,
+        average: results.average,
+        words: LiveMappers.words(results),
         options: [
           for (final o in known.options)
             o.copyWith(votes: counts[o.id] ?? o.votes),
