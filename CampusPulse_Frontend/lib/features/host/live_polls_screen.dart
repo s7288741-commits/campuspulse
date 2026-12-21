@@ -35,6 +35,18 @@ class LivePollsScreen extends ConsumerWidget {
         final waiting = polls
             .where((p) => p.status == PollStatus.closed)
             .toList();
+        final saved =
+            ref
+                .watch(pollsProvider)
+                .where(
+                  (p) => p.roomId == room.id && p.status == PollStatus.draft,
+                )
+                .toList()
+              ..sort(
+                (a, b) => (int.tryParse(a.id) ?? 0).compareTo(
+                  int.tryParse(b.id) ?? 0,
+                ),
+              );
         final revealed = polls
             .where((p) => p.status == PollStatus.revealed)
             .take(3)
@@ -117,6 +129,23 @@ class LivePollsScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   for (final p in waiting)
                     _WaitingCard(poll: p, roomId: room.id, ended: ended),
+                ],
+                if (saved.isNotEmpty && !ended && AppConfig.isLive) ...[
+                  const SizedBox(height: 32),
+                  SectionHeader('Saved for later (${saved.length})'),
+                  const SizedBox(height: 6),
+                  Text(
+                    'They start in this order with \u201cNext poll\u201d on '
+                    'the results screen, or start one now.',
+                    style: AppText.caption(),
+                  ),
+                  const SizedBox(height: 12),
+                  for (var i = 0; i < saved.length; i++)
+                    _SavedRow(
+                      poll: saved[i],
+                      position: i + 1,
+                      liveNow: live.isNotEmpty,
+                    ),
                 ],
                 if (revealed.isNotEmpty) ...[
                   const SizedBox(height: 32),
@@ -284,6 +313,72 @@ class _PastRow extends StatelessWidget {
               ),
             ),
             const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A saved draft, with a button to start it now.
+class _SavedRow extends ConsumerStatefulWidget {
+  const _SavedRow({
+    required this.poll,
+    required this.position,
+    required this.liveNow,
+  });
+  final Poll poll;
+  final int position;
+  final bool liveNow;
+
+  @override
+  ConsumerState<_SavedRow> createState() => _SavedRowState();
+}
+
+class _SavedRowState extends ConsumerState<_SavedRow> {
+  bool _busy = false;
+
+  Future<void> _start() async {
+    if (_busy) return;
+    if (widget.liveNow && !await ConfirmDialogs.replaceLivePoll(context)) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = true);
+    Poll? started;
+    final ok = await runLive(context, (live) async {
+      started = await live.startDraft(widget.poll);
+    }, ref: ref);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final s = started;
+    if (ok && s != null) context.go(AppRoutes.hostPoll(s.roomId, s.id));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        child: Row(
+          children: [
+            Text('${widget.position}.', style: AppText.caption()),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                widget.poll.question,
+                style: AppText.body(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 12),
+            GhostButton(
+              label: 'Start',
+              compact: true,
+              onPressed: _busy ? null : _start,
+            ),
           ],
         ),
       ),

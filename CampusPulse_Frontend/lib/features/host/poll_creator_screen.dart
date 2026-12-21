@@ -7,6 +7,7 @@ import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
+import '../../core/utils/plural.dart';
 import '../../core/validation/validators.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/mock/mock_data.dart';
@@ -66,6 +67,7 @@ class _CreatorState extends ConsumerState<_Creator> {
   Map<int, String> _optionErrors = {};
   String? _countError;
   bool _loading = false;
+  bool _saving = false;
   int? _duration;
   String? _durationError;
 
@@ -137,15 +139,16 @@ class _CreatorState extends ConsumerState<_Creator> {
     context.go(AppRoutes.hostRoom(widget.room.id));
   }
 
-  Future<void> _launch() async {
-    if (_loading) return;
+  /// The option texts when the form is valid; otherwise shows the errors
+  /// and returns null.
+  List<String>? _validTexts({bool checkDuration = true}) {
     final texts = _options.map((c) => c.text).toList();
     final qError = Validators.pollQuestion(_question.text);
     final oErrors = Validators.pollOptionErrors(texts);
     final cError = Validators.optionCount(texts.length);
-    if (_durationError != null) {
+    if (checkDuration && _durationError != null) {
       setState(() {});
-      return;
+      return null;
     }
     if (qError != null || oErrors.isNotEmpty || cError != null) {
       setState(() {
@@ -153,8 +156,58 @@ class _CreatorState extends ConsumerState<_Creator> {
         _optionErrors = oErrors;
         _countError = cError;
       });
-      return;
+      return null;
     }
+    return texts;
+  }
+
+  /// Live mode: keeps the poll as a draft for "Next poll" and clears the
+  /// form so the host can queue another one.
+  Future<void> _saveForLater() async {
+    if (_loading) return;
+    final texts = _validTexts(checkDuration: false);
+    if (texts == null) return;
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(liveSessionProvider)
+          .saveDraft(
+            roomId: widget.room.id,
+            question: _question.text,
+            options: texts,
+          );
+      if (!mounted) return;
+      final queued = ref
+          .read(pollsProvider)
+          .where(
+            (p) => p.roomId == widget.room.id && p.status == PollStatus.draft,
+          )
+          .length;
+      _question.clear();
+      for (final c in _options) {
+        c.clear();
+      }
+      setState(() => _saving = false);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Saved for later. ${plural(queued, 'poll')} waiting for '
+            '\u201cNext poll\u201d. Add a timer once it starts.',
+          ),
+        ),
+      );
+    } on LiveError catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _launch() async {
+    if (_loading || _saving) return;
+    final texts = _validTexts();
+    if (texts == null) return;
     setState(() => _loading = true);
     if (AppConfig.isLive) return _launchLive(texts);
     await Future<void>.delayed(const Duration(milliseconds: 600));
@@ -385,11 +438,18 @@ class _CreatorState extends ConsumerState<_Creator> {
                 label: 'Launch poll',
                 icon: Icons.bolt_rounded,
                 loading: _loading,
-                onPressed: _launch,
+                onPressed: _saving ? null : _launch,
               ),
+              if (AppConfig.isLive)
+                SecondaryButton(
+                  label: 'Save for later',
+                  icon: Icons.playlist_add_rounded,
+                  loading: _saving,
+                  onPressed: _loading ? null : _saveForLater,
+                ),
               GhostButton(
                 label: 'Cancel',
-                onPressed: _loading ? null : _cancel,
+                onPressed: _loading || _saving ? null : _cancel,
               ),
             ],
           ),

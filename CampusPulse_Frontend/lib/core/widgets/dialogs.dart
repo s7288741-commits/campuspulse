@@ -70,6 +70,17 @@ abstract final class ConfirmDialogs {
     icon: Icons.stop_circle_outlined,
   );
 
+  static Future<bool> replaceLivePoll(BuildContext context) =>
+      showConfirmDialog(
+        context,
+        title: 'Start this poll now?',
+        message:
+            'The poll that is live will close first. Its votes are kept, and '
+            'you can still reveal them.',
+        confirmLabel: 'Start poll',
+        icon: Icons.skip_next_rounded,
+      );
+
   static Future<bool> removeParticipant(BuildContext context, String name) =>
       showConfirmDialog(
         context,

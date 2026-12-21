@@ -81,7 +81,10 @@ enum CampusPulseErrorCode implements _isc.SerializableModel {
   participantRemoved,
 
   /// No participant with that id in this room.
-  participantNotFound;
+  participantNotFound,
+
+  /// "Next poll" was asked for, but the host has no saved draft left.
+  noNextPoll;
 
   static CampusPulseErrorCode fromJson(String name) {
     switch (name) {
@@ -131,6 +134,8 @@ enum CampusPulseErrorCode implements _isc.SerializableModel {
         return CampusPulseErrorCode.participantRemoved;
       case 'participantNotFound':
         return CampusPulseErrorCode.participantNotFound;
+      case 'noNextPoll':
+        return CampusPulseErrorCode.noNextPoll;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "CampusPulseErrorCode"',

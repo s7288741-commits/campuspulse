@@ -2,13 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
+import '../../core/widgets/live_feedback.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
 import '../../state/session_providers.dart';
+import '../../core/utils/plural.dart';
 import 'host_room_scope.dart';
 
 /// Host view of a poll's results: chart, ranking, participation.
@@ -220,14 +223,8 @@ class _Body extends StatelessWidget {
                     onPressed: () =>
                         context.go(AppRoutes.hostPoll(room.id, poll.id)),
                   )
-                else
-                  PrimaryButton(
-                    label: 'Next poll',
-                    icon: Icons.add_rounded,
-                    onPressed: ended
-                        ? null
-                        : () => context.go(AppRoutes.hostPollCreate(room.id)),
-                  ),
+                else if (!ended)
+                  _NextPollButton(poll: poll),
                 SecondaryButton(
                   label: 'Poll history',
                   onPressed: () => context.go(AppRoutes.hostHistory(room.id)),
@@ -293,4 +290,80 @@ class _Winner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// After a poll: starts the next saved draft (live mode), or opens the
+/// creator when nothing is saved. Shows what comes next so the host is
+/// never surprised.
+class _NextPollButton extends ConsumerStatefulWidget {
+  const _NextPollButton({required this.poll});
+  final Poll poll;
+
+  @override
+  ConsumerState<_NextPollButton> createState() => _NextPollButtonState();
+}
+
+class _NextPollButtonState extends ConsumerState<_NextPollButton> {
+  bool _busy = false;
+
+  Future<void> _startNext() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    Poll? started;
+    final ok = await runLive(context, (live) async {
+      started = await live.startNextPoll(widget.poll);
+    }, ref: ref);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final next = started;
+    if (ok && next != null) {
+      context.go(AppRoutes.hostPoll(widget.poll.roomId, next.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final roomId = widget.poll.roomId;
+    final queued =
+        ref
+            .watch(pollsProvider)
+            .where((p) => p.roomId == roomId && p.status == PollStatus.draft)
+            .toList()
+          ..sort((a, b) => _order(a.id).compareTo(_order(b.id)));
+
+    if (!AppConfig.isLive || queued.isEmpty) {
+      return PrimaryButton(
+        label: 'New poll',
+        icon: Icons.add_rounded,
+        onPressed: () => context.go(AppRoutes.hostPollCreate(roomId)),
+      );
+    }
+    final more = queued.length - 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PrimaryButton(
+          label: 'Next poll',
+          icon: Icons.skip_next_rounded,
+          loading: _busy,
+          onPressed: _startNext,
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Text(
+            'Up next: ${queued.first.question}'
+            '${more > 0 ? ' (+${plural(more, 'more saved poll')})' : ''}',
+            style: AppText.caption(),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Saved drafts start oldest first, as on the server.
+  static int _order(String id) => int.tryParse(id) ?? 0;
 }

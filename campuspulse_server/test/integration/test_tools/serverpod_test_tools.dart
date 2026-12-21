@@ -345,6 +345,45 @@ class _PollEndpoint {
     });
   }
 
+  _ida.Future<_iiirsmi1.PollInfo> startNextPoll(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    int afterPollId, {
+    int? durationSeconds,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'startNextPoll',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'startNextPoll',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'afterPollId': afterPollId,
+            'durationSeconds': durationSeconds,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iiirsmi1.PollInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_iiirsmi1.PollInfo> launchPoll(
     _ist.TestSessionBuilder sessionBuilder,
     String roomCode,

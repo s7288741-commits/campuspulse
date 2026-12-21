@@ -129,6 +129,72 @@ abstract final class PollService {
     return outcome.started;
   }
 
+  /// Host moves on from [afterPollId] to the next saved draft (the oldest
+  /// one): draft -> active. The poll that was running, if any, is closed
+  /// first; earlier polls and their results are kept as they are.
+  ///
+  /// Idempotent: if another poll was already started after [afterPollId]
+  /// (a double click, or a second host tab), that poll is returned and
+  /// nothing changes, so one click never skips a draft.
+  static Future<PollInfo> startNext(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int afterPollId, {
+    int? durationSeconds,
+  }) async {
+    final room = await Access.host(session, roomCode, hostToken);
+    final durationMs = PollTiming.durationMs(durationSeconds);
+
+    final outcome = await session.db.transaction((tx) async {
+      final current = await _lockRoom(
+        session,
+        room.id!,
+        tx,
+        LockMode.forUpdate,
+      );
+      _ensureNotEnded(current);
+      final after = await _pollInRoom(session, afterPollId, current.id!, tx);
+      if (after.status == PollStatus.draft) {
+        throw _transition('Start this poll before moving past it', after);
+      }
+      final latest = await Poll.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.roomId.equals(current.id!) & t.startedAt.notEquals(null),
+        orderByList: (t) => [
+          t.startedAt.desc(),
+          t.id.desc(),
+        ],
+        transaction: tx,
+      );
+      if (latest != null && latest.id != after.id) {
+        return _StartOutcome(
+          await _info(session, latest, tx, _now()),
+          null,
+          changed: false,
+        );
+      }
+      final next = await Poll.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.roomId.equals(current.id!) & t.status.equals(PollStatus.draft),
+        orderBy: (t) => t.id,
+        transaction: tx,
+      );
+      if (next == null) {
+        throw cpError(
+          CampusPulseErrorCode.noNextPoll,
+          'There is no next poll. Create a new one.',
+        );
+      }
+      return _startInTx(session, tx, current, next, durationMs);
+    });
+
+    if (outcome.changed) await _afterStart(session, room.id!, outcome);
+    return outcome.started;
+  }
+
   /// Host stops voting without revealing: active -> closed. Calling it on a
   /// poll that is already closed (or whose timer just ran out) returns it.
   static Future<PollInfo> end(
@@ -671,7 +737,10 @@ abstract final class PollService {
 }
 
 class _StartOutcome {
-  _StartOutcome(this.started, this.closedPrevious);
+  _StartOutcome(this.started, this.closedPrevious, {this.changed = true});
   final PollInfo started;
   final PollInfo? closedPrevious;
+
+  /// False when nothing was started (an idempotent repeat).
+  final bool changed;
 }

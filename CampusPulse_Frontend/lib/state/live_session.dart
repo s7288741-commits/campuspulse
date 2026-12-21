@@ -63,6 +63,8 @@ class LiveError implements Exception {
         'That change isn\u2019t allowed for this question right now.',
     api.CampusPulseErrorCode.invalidPollTransition:
         'That poll has already moved on.',
+    api.CampusPulseErrorCode.noNextPoll:
+        'There is no saved poll left. Create a new one.',
   };
 
   @override
@@ -293,6 +295,51 @@ class LiveSession {
     );
     final poll = _upsertPoll(_int(roomId), info, totalVotes: 0);
     _markRoomLive(roomId);
+    _ref.read(currentPollIdProvider.notifier).set(poll.id);
+    return poll;
+  }
+
+  /// Saves a poll for later: a draft only the host sees, started later
+  /// with [startNextPoll].
+  Future<Poll> saveDraft({
+    required String roomId,
+    required String question,
+    required List<String> options,
+  }) async {
+    final a = _need(roomId);
+    final info = await _call(
+      () => client.poll.createPoll(
+        a.code,
+        a.token,
+        Validators.normalize(question),
+        [for (final o in options) Validators.normalize(o)],
+      ),
+    );
+    return _upsertPoll(_int(roomId), info, totalVotes: 0);
+  }
+
+  /// Starts one saved draft now (the poll still running, if any, closes).
+  Future<Poll> startDraft(Poll draft) async {
+    final a = _need(draft.roomId);
+    final info = await _call(
+      () => client.poll.startPoll(a.code, a.token, _int(draft.id)),
+    );
+    final poll = _upsertPoll(_int(draft.roomId), info);
+    _markRoomLive(draft.roomId);
+    _ref.read(currentPollIdProvider.notifier).set(poll.id);
+    return poll;
+  }
+
+  /// Starts the oldest saved draft after [after]. The server closes the
+  /// poll still running, if any. Safe to repeat: a second click gets the
+  /// poll the first one started.
+  Future<Poll> startNextPoll(Poll after) async {
+    final a = _need(after.roomId);
+    final info = await _call(
+      () => client.poll.startNextPoll(a.code, a.token, _int(after.id)),
+    );
+    final poll = _upsertPoll(_int(after.roomId), info);
+    _markRoomLive(after.roomId);
     _ref.read(currentPollIdProvider.notifier).set(poll.id);
     return poll;
   }

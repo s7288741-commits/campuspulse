@@ -506,4 +506,72 @@ void main() {
     skip: _skip,
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  test(
+    'host queues polls and moves on with Next poll',
+    () async {
+      final host = Device('host-next');
+      final ada = Device('ada-next');
+      addTearDown(host.dispose);
+      addTearDown(ada.dispose);
+
+      final room = await host.live.createRoom('Next poll', '');
+      host.read(currentRoomIdProvider.notifier).set(room.id);
+      await ada.live.joinRoom(room.code, 'Ada');
+      await until(
+        'ada connected',
+        () => ada.read(liveLinkProvider) == LiveLink.connected,
+      );
+
+      final first = await host.live.saveDraft(
+        roomId: room.id,
+        question: 'First?',
+        options: ['A', 'B'],
+      );
+      final second = await host.live.saveDraft(
+        roomId: room.id,
+        question: 'Second?',
+        options: ['C', 'D'],
+      );
+      expect(first.status, PollStatus.draft);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(ada.poll(first.id), isNull, reason: 'drafts stay private');
+
+      await host.live.startDraft(host.poll(first.id)!);
+      await until('ada sees the first poll', () => ada.poll(first.id) != null);
+      await ada.live.submitVote(ada.poll(first.id)!, first.options[0].id);
+      await host.live.revealResults(host.poll(first.id)!);
+      await until(
+        'ada sees the results',
+        () => ada.poll(first.id)!.status == PollStatus.revealed,
+      );
+
+      final next = await host.live.startNextPoll(host.poll(first.id)!);
+      expect(next.id, second.id);
+      final repeat = await host.live.startNextPoll(host.poll(first.id)!);
+      expect(repeat.id, second.id, reason: 'a second click starts nothing');
+      await until(
+        'ada sees the second poll',
+        () => ada.poll(second.id)?.status == PollStatus.live,
+      );
+      expect(ada.poll(first.id)!.status, PollStatus.revealed);
+      expect(votes(ada.poll(first.id)!), [1, 0], reason: 'results kept');
+
+      try {
+        await host.live.startNextPoll(host.poll(second.id)!);
+        fail('nothing is saved, so there is no next poll');
+      } on LiveError catch (e) {
+        expect(e.code, api.CampusPulseErrorCode.noNextPoll);
+        expect(e.message, 'There is no saved poll left. Create a new one.');
+      }
+      expect(host.poll(second.id)!.status, PollStatus.live);
+      await expectLater(
+        ada.live.startNextPoll(ada.poll(second.id)!),
+        throwsLive(api.CampusPulseErrorCode.forbidden),
+        reason: 'participants have no host access',
+      );
+    },
+    skip: _skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }

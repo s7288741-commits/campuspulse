@@ -158,6 +158,43 @@ class Endpoints extends _is.EndpointDispatch {
                     durationSeconds: params['durationSeconds'],
                   ),
         ),
+        'startNextPoll': _is.MethodConnector(
+          name: 'startNextPoll',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'afterPollId': _is.ParameterDescription(
+              name: 'afterPollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'durationSeconds': _is.ParameterDescription(
+              name: 'durationSeconds',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).startNextPoll(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['afterPollId'],
+                    durationSeconds: params['durationSeconds'],
+                  ),
+        ),
         'launchPoll': _is.MethodConnector(
           name: 'launchPoll',
           params: {

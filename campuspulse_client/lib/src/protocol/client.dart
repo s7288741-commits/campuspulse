@@ -112,6 +112,33 @@ class EndpointPoll extends _isc.EndpointRef {
     },
   );
 
+  /// Host moves on to the next saved draft (the oldest one) after
+  /// [afterPollId], which must already have been started. The poll still
+  /// running, if any, is closed first; earlier results stay as they are.
+  ///
+  /// Safe to repeat: if a poll was already started after [afterPollId],
+  /// that poll is returned and nothing changes.
+  ///
+  /// Errors: `invalidInput` (duration), `roomNotFound`, `roomEnded`,
+  /// `pollNotFound` (not in this room), `invalidPollTransition`
+  /// ([afterPollId] is still a draft), `noNextPoll` (no draft left),
+  /// `unauthorized`.
+  _ida.Future<_ie79a0zp.PollInfo> startNextPoll(
+    String roomCode,
+    String hostToken,
+    int afterPollId, {
+    int? durationSeconds,
+  }) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    'poll',
+    'startNextPoll',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'afterPollId': afterPollId,
+      'durationSeconds': durationSeconds,
+    },
+  );
+
   /// Host creates and starts a poll in one step (createPoll + startPoll in
   /// one transaction). Same input rules and errors as those two.
   _ida.Future<_ie79a0zp.PollInfo> launchPoll(

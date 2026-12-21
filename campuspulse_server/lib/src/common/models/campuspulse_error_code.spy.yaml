@@ -49,3 +49,5 @@ values:
   - participantRemoved
   ### No participant with that id in this room.
   - participantNotFound
+  ### "Next poll" was asked for, but the host has no saved draft left.
+  - noNextPoll

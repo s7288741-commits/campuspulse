@@ -3,6 +3,7 @@ greeting:
 poll:
   - createPoll:
   - startPoll:
+  - startNextPoll:
   - launchPoll:
   - endPoll:
   - pauseTimer:
