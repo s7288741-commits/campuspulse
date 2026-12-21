@@ -139,7 +139,7 @@ At most **one active poll per room**: starting a poll closes the running one (`p
 `endsAt` null and `pausedRemainingMs` set. To show the countdown, correct for the device clock:
 `offset = serverNow − deviceNowWhenReceived`, `remaining = endsAt − (deviceNow + offset)`.
 The server owns expiry: a vote after `endsAt` is refused on the spot, and the server closes the poll and sends
-`pollClosed` (observed ~1 s after the end). An active poll whose time is up is already shown as `closed`.
+`pollClosed` (observed ~1 s after the end locally; 0.19–0.38 s at the device on Serverpod Cloud). Where the host runs no future calls (Cloud Starter plan) an in-process timer sends it. An active poll whose time is up is already shown as `closed`.
 
 ### `createPoll(String roomCode, String hostToken, String question, List<String> options) → PollInfo` ✅
 | | |

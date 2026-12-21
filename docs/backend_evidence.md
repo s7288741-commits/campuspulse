@@ -597,3 +597,68 @@ ended" → after a full page reload the host's room is listed again.
 **CI:** Flutter pinned to 3.50.3 (Dart 3.14.3, which the frontend needs); CI now also runs `flutter analyze`
 and `flutter test` for `CampusPulse_Frontend`.
 
+
+## Phase 6 — Serverpod Cloud deployment ✅
+
+**Live:** web app https://campuspulse-live.serverpod.space/ · API https://campuspulse-live.api.serverpod.space/
+(Cloud project `campuspulse-live`, Starter plan with free trial, managed PostgreSQL).
+
+### How it deploys
+- `.github/workflows/deploy.yml` runs on a push to `deploy`, with the token in the repository secret
+  `SERVERPOD_CLOUD_TOKEN` (shown as `***` in the logs; never in the repository).
+- `campuspulse_server/scloud.yaml` links the project and runs `serverpod generate` and
+  `serverpod run flutter_build` before each deploy. That script builds `CampusPulse_Frontend` in release mode
+  with `CAMPUSPULSE_SERVER=auto` and the Flutter engine files bundled (no CDN) into `web/app`.
+- `.scloudignore` (the Cloud CLI's defaults): `passwords.yaml` and `config/*.yaml` are never uploaded. Cloud
+  injects the database settings and password, and the public host names.
+- `futureCall.scanInterval: 1000` lives in `production.yaml`, which Cloud does not read, so the workflow sets
+  the Cloud variable `SERVERPOD_FUTURE_CALL_SCAN_INTERVAL=1000` instead (not a secret).
+- **Upload guard:** the workflow first builds the exact upload package (`scloud deploy --wet-run --output`)
+  and lists the zip. It stops if the zip holds `passwords.yaml`, `pubspec_overrides.yaml`, a
+  `config/{production,staging,development,test}.yaml`, a `.env*` or a key file. It also stops if the web app,
+  a migration or the generated protocol is missing. The guard was tested locally on 11 lists: 2 good lists
+  (both path styles) pass, and 6 forbidden files and 3 missing parts are all refused.
+
+### Found on the live server and fixed: timer ends on the Starter plan
+A probe against the deployed API launched a 10 s poll and listened on the room stream. The stream stayed
+connected (`roomEnded` arrived instantly later), but **no `pollClosed` came within 30 s**. The cause is in
+Cloud's documentation: the Starter plan does not run future calls, so scheduling the timer end failed. Our
+code logged that and did not fail the request, by design. Votes after the end were still refused, and views
+showed the poll `closed`. But connected devices were never told.
+
+Fix (`lib/src/polls/local_poll_expiry.dart`): when scheduling fails, the server keeps an **in-process timer**
+for the end time. It runs the same idempotent `closeIfExpired` in a fresh session. Pause, end, reveal and a
+new launch drop it. It lives in this process only, which fits Starter's single server copy. A stale run does
+nothing, because the poll row, re-read under a lock, decides.
+
+| Check | Result |
+|---|---|
+| `test/integration/local_expiry_test.dart` (4 tests, committed data): a real 10 s timer closes the poll, `pollClosed` reaches a participant within 1.5 s of the end, exactly once, with no results | ✅ passed |
+| Same file: pause / resume / end / new launch / reveal keep the in-process timer in step; a stale run of the real close changes nothing; no timer kept where future calls work | ✅ passed |
+| Deliberate bugs: E1 no fallback, E2 cancel keeps the timer, E3 fired timer not cleared, E4 fires late | ✅ all 4 caught |
+| Full server suite | ✅ 218/218 passed; format and `dart analyze --fatal-infos` clean |
+| Same probe on the redeployed server, 3 runs | ✅ `pollClosed` reached the device 380 ms, 187 ms and 328 ms after the end (clock offset corrected with `serverNow`) |
+
+### Checks on the deployed app (run from outside, against the real URLs)
+| Check | Result |
+|---|---|
+| Deploy run log | ✅ upload package check passed (210 files; from `config/` only `generator.yaml`), "Upload successful → Cloud build successful → Rollout successful" |
+| `GET /` | ✅ 200, title "CampusPulse" (the built app, not the "not built" page) |
+| `GET /assets/assets/config.json` | ✅ `{"apiUrl":"https://campuspulse-live.api.serverpod.space"}` |
+| Engine files served by the server (`main.dart.js`, `canvaskit/canvaskit.wasm`) | ✅ 200 |
+| CORS preflight to the API from the web origin | ✅ 200, `access-control-allow-origin: *` (tokens are parameters, not cookies) |
+| Real endpoint, database-backed: `previewRoom("ZZZZZZ")` | ✅ `roomNotFound` |
+| `/config/passwords.yaml`, `/config/production.yaml`, `/pubspec.yaml`, `/bin/main.dart` | ✅ each returns the app's own `index.html` byte for byte (Flutter route fallback); no server file is served, and none was uploaded |
+| `test/live/live_session_test.dart` with `CAMPUSPULSE_SERVER=https://campuspulse-live.api.serverpod.space/` | ✅ passed (before and after the timer fix) |
+| Browser walkthrough on https://campuspulse-live.serverpod.space/ (three Chromium contexts) | ✅ 14/14 steps, 0 console errors (before and after the timer fix) |
+| Cold first visit: no requests for 7 minutes (past the ~5 min scale-to-zero), then open the site | ✅ page 200 after 7.3 s (server waking), `config.json` correct, then the walkthrough passed 14/14 |
+
+### Known limits of this deployment
+- Starter plan: the server **scales to zero** after about 5 minutes without requests. The first visit then waits
+  a few seconds while it wakes. The app retries its room stream (1, 2, 4, 8, then every 10 s), so a slow wake
+  heals on its own.
+- In-process timer ends are lost if the server restarts mid-poll. Votes after the end are still refused, and
+  views still show the poll closed. Only the instant "time's up" push would be missing. On the Growth plan,
+  future calls are used again automatically.
+- Room events are delivered in-process. That fits Starter's single server copy. Running several copies
+  (Growth) would need Redis-backed messages.

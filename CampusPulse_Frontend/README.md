@@ -113,6 +113,11 @@ In live mode:
 - the **leaderboard** and the per-person parts of **analytics** are still local demo features and are
   labelled as such on screen.
 
+The deployed build (`https://campuspulse-live.serverpod.space/`) uses `CAMPUSPULSE_SERVER=auto`: the app
+asks the server that served it for its API address (`assets/config.json`) before the first screen, so one build
+works on any host. The server's `flutter_build` script makes this build (`serverpod run flutter_build` in
+`campuspulse_server`).
+
 The live layer is in `lib/state/live_session.dart` (calls and the room stream) and
 `lib/data/backend/` (mapping server data to the app's models, and the device's credential store).
 `test/live/live_session_test.dart` checks a whole session against a running server:
