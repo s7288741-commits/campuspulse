@@ -1,3 +1,5 @@
+import '../utils/plural.dart';
+
 /// Pure form validators. Return an error message, or null when valid.
 abstract final class Validators {
   static final _codePattern = RegExp(r'^[A-Z0-9]{6}$');
@@ -107,7 +109,7 @@ abstract final class Validators {
   static String? pollDuration(int? seconds) {
     if (seconds == null) return null;
     if (seconds < minPollSeconds) {
-      return 'Use at least $minPollSeconds seconds.';
+      return 'Use at least ${plural(minPollSeconds, 'second')}.';
     }
     if (seconds > maxPollSeconds) return 'Use at most 60 minutes.';
     return null;

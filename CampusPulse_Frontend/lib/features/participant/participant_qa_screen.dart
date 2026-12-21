@@ -15,6 +15,7 @@ import '../../state/actions.dart';
 import '../../state/live_session.dart';
 import '../../state/qa_providers.dart';
 import 'participant_scope.dart';
+import '../../core/utils/plural.dart';
 
 /// Participant Q&A: ask, see approved questions, upvote.
 class ParticipantQaScreen extends ConsumerWidget {
@@ -104,7 +105,7 @@ class _QaState extends ConsumerState<_Qa> {
           _error = 'This question was already asked. Upvote it below instead.';
         case QuestionSubmitResult.tooManyPending:
           _error =
-              'You have ${QuestionsNotifier.maxPendingPerPerson} questions waiting for review. Please wait for the host.';
+              'You have ${plural(QuestionsNotifier.maxPendingPerPerson, 'question')} waiting for review. Please wait for the host.';
         case QuestionSubmitResult.invalid:
           _error = 'That question can\u2019t be sent. Please check the text.';
         case null:

@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../data/models.dart';
 import 'analytics.dart';
+import '../core/utils/plural.dart';
 
 /// A generated PDF and its file name.
 class PdfFile {
@@ -171,7 +172,7 @@ class PdfReport {
             ),
             pw.SizedBox(height: 2),
             pw.Text(
-              '${s.votes} votes, ${s.unanswered} did not answer',
+              '${plural(s.votes, 'vote')}, ${s.unanswered} did not answer',
               style: const pw.TextStyle(fontSize: 8, color: grey),
             ),
             pw.SizedBox(height: 6),

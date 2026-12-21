@@ -5,6 +5,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_format.dart';
 import 'glass_card.dart';
+import '../utils/plural.dart';
 
 ({String label, Color color, IconData icon}) questionStatusStyle(
   QuestionStatus s,
@@ -152,7 +153,7 @@ class QuestionCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     '${byYou ? 'You' : q.authorNickname} \u00b7 ${timeAgo(q.createdAt)}'
-                    '${q.upvotes > 0 && upvote == null ? ' \u00b7 ${q.upvotes} ${q.upvotes == 1 ? 'upvote' : 'upvotes'}' : ''}',
+                    '${q.upvotes > 0 && upvote == null ? ' \u00b7 ${plural(q.upvotes, 'upvote')}' : ''}',
                     style: AppText.caption(),
                   ),
                   if (actions.isNotEmpty) ...[
@@ -190,8 +191,8 @@ class UpvoteButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: upvoted
-          ? 'Upvoted, $count upvotes'
-          : 'Upvote this question, $count upvotes',
+          ? 'Upvoted, ${plural(count, 'upvote')}'
+          : 'Upvote this question, ${plural(count, 'upvote')}',
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onPressed,

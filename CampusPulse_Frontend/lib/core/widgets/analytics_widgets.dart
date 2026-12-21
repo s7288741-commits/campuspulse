@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import 'glass_card.dart';
 import 'motion.dart';
 import 'results_widgets.dart';
+import '../utils/plural.dart';
 
 FlTitlesData _titles({
   required Widget Function(double, TitleMeta) bottom,
@@ -106,7 +107,7 @@ class EngagementHistogram extends StatelessWidget {
             touchTooltipData: BarTouchTooltipData(
               getTooltipColor: (_) => AppColors.navy,
               getTooltipItem: (g, _, rod, _) => BarTooltipItem(
-                '${rod.toY.toInt()} people answered ${g.x} ${g.x == 1 ? 'poll' : 'polls'}',
+                '${plural(rod.toY.toInt(), 'person', 'people')} answered ${plural(g.x, 'poll')}',
                 AppText.sans(12, color: AppColors.text),
               ),
             ),

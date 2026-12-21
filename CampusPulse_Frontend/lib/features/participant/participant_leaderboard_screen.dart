@@ -11,6 +11,7 @@ import '../../domain/engagement.dart';
 import '../../state/insight_providers.dart';
 import '../../state/qa_providers.dart';
 import 'participant_scope.dart';
+import '../../core/utils/plural.dart';
 
 /// Participant view: my standing, the top of the room, how points work.
 class ParticipantLeaderboardScreen extends ConsumerWidget {
@@ -267,7 +268,7 @@ class _Standing extends StatelessWidget {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      '${e.streak} polls in a row',
+                      '${plural(e.streak, 'poll')} in a row',
                       style: AppText.caption(color: AppColors.ember),
                     ),
                   ],

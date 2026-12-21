@@ -10,6 +10,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'glass_card.dart';
 import 'room_widgets.dart';
+import '../utils/plural.dart';
 
 Color rankColor(int rank) => switch (rank) {
   1 => AppColors.accent,
@@ -304,7 +305,7 @@ class LeaderboardRow extends StatelessWidget {
                         spacing: 12,
                         children: [
                           Text(
-                            '${e.pollsAnswered}/${e.pollsEligible} polls',
+                            '${e.pollsAnswered}/${plural(e.pollsEligible, 'poll')}',
                             style: AppText.caption(),
                           ),
                           if (e.streak >= 2)

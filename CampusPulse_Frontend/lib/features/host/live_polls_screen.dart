@@ -13,6 +13,7 @@ import '../../data/models.dart';
 import '../../state/actions.dart';
 import '../../state/session_providers.dart';
 import 'host_room_scope.dart';
+import '../../core/utils/plural.dart';
 
 /// The host's control room for polls: what is live, what is waiting to be
 /// revealed, and a way to start the next one.
@@ -201,7 +202,7 @@ class _WaitingCard extends ConsumerWidget {
             Text(poll.question, style: AppText.serif(22, height: 1.2)),
             const SizedBox(height: 6),
             Text(
-              '${poll.totalVotes} votes \u00b7 voting closed',
+              '${plural(poll.totalVotes, 'vote')} \u00b7 voting closed',
               style: AppText.caption(),
             ),
             const SizedBox(height: 16),
@@ -276,7 +277,7 @@ class _PastRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${poll.totalVotes} votes \u00b7 ${timeAgo(poll.createdAt)}',
+                    '${plural(poll.totalVotes, 'vote')} \u00b7 ${timeAgo(poll.createdAt)}',
                     style: AppText.caption(),
                   ),
                 ],

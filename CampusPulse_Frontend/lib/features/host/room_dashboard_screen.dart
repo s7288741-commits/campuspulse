@@ -16,6 +16,7 @@ import '../../state/insight_providers.dart';
 import '../../state/session_providers.dart';
 import 'host_room_scope.dart';
 import 'session_summary.dart';
+import '../../core/utils/plural.dart';
 
 class RoomDashboardScreen extends StatelessWidget {
   const RoomDashboardScreen({super.key, required this.roomId});
@@ -349,7 +350,7 @@ class _PollRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${poll.totalVotes} votes \u00b7 ${timeAgo(poll.createdAt)}',
+                    '${plural(poll.totalVotes, 'vote')} \u00b7 ${timeAgo(poll.createdAt)}',
                     style: AppText.caption(),
                   ),
                 ],

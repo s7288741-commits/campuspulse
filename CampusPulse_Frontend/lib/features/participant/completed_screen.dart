@@ -9,6 +9,7 @@ import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
 import '../../state/session_providers.dart';
 import 'participant_scope.dart';
+import '../../core/utils/plural.dart';
 
 class CompletedScreen extends StatelessWidget {
   const CompletedScreen({super.key, required this.roomId});
@@ -91,9 +92,8 @@ class _Completed extends ConsumerWidget {
             FadeIn(
               delay: const Duration(milliseconds: 180),
               child: Text(
-                '${room.name} has ended. $count people shared their voice, '
-                'and you answered $answered of ${polls.length} '
-                '${polls.length == 1 ? 'poll' : 'polls'}.',
+                '${room.name} has ended. ${plural(count, 'person', 'people')} shared their voice, '
+                'and you answered $answered of ${plural(polls.length, 'poll')}.',
                 style: AppText.lead(context),
               ),
             ),

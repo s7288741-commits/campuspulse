@@ -11,6 +11,7 @@ import '../../data/models.dart';
 import '../../state/actions.dart';
 import '../../state/session_providers.dart';
 import 'participant_scope.dart';
+import '../../core/utils/plural.dart';
 
 /// Participant view of revealed results.
 class ParticipantResultsScreen extends ConsumerWidget {
@@ -168,7 +169,7 @@ class _Results extends ConsumerWidget {
                 const SizedBox(width: 18),
                 Expanded(
                   child: Text(
-                    '${poll.totalVotes} ${poll.totalVotes == 1 ? 'person' : 'people'} voted',
+                    '${plural(poll.totalVotes, 'person', 'people')} voted',
                     style: AppText.body(),
                   ),
                 ),

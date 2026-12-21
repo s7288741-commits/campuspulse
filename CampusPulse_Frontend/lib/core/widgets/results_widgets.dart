@@ -5,6 +5,7 @@ import '../../data/models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'poll_widgets.dart';
+import '../utils/plural.dart';
 
 String percentLabel(double v) => '${(v * 100).round()}%';
 
@@ -43,7 +44,7 @@ class ResultsBarChart extends StatelessWidget {
               getTooltipItem: (group, _, rod, _) {
                 final o = poll.options[group.x];
                 return BarTooltipItem(
-                  '${o.label}\n${o.votes} votes · ${percentLabel(poll.share(o))}',
+                  '${o.label}\n${plural(o.votes, 'vote')} · ${percentLabel(poll.share(o))}',
                   AppText.sans(12, color: AppColors.text),
                 );
               },

@@ -10,6 +10,7 @@ import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
 import '../../state/session_providers.dart';
 import 'host_room_scope.dart';
+import '../../core/utils/plural.dart';
 
 class PollHistoryScreen extends ConsumerWidget {
   const PollHistoryScreen({super.key, required this.roomId});
@@ -138,7 +139,7 @@ class _PollSummary extends StatelessWidget {
           Row(
             children: [
               Text(
-                '${poll.totalVotes} votes',
+                plural(poll.totalVotes, 'vote'),
                 style: AppText.sans(
                   13.5,
                   color: AppColors.text,

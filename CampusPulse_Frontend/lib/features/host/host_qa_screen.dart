@@ -13,6 +13,7 @@ import '../../domain/qa.dart';
 import '../../state/actions.dart';
 import '../../state/qa_providers.dart';
 import 'host_room_scope.dart';
+import '../../core/utils/plural.dart';
 
 enum _Filter { all, pending, approved, answered, setAside }
 
@@ -48,7 +49,7 @@ class _HostQaScreenState extends ConsumerState<HostQaScreen> {
     final ok = moderateQuestion(ref, q, a);
     if (!ok) {
       final msg = a == ModerationAction.pin
-          ? 'You can pin up to ${QuestionsNotifier.maxPinned} questions. Unpin one first.'
+          ? 'You can pin up to ${plural(QuestionsNotifier.maxPinned, 'question')}. Unpin one first.'
           : 'This room has ended, so questions can no longer change.';
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(SnackBar(content: Text(msg)));
@@ -308,7 +309,7 @@ class _Votes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: '$count upvotes',
+      label: plural(count, 'upvote'),
       child: Container(
         width: 52,
         padding: const EdgeInsets.symmetric(vertical: 10),
