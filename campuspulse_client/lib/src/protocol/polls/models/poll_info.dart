@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:campuspulse_client/src/protocol/protocol.dart' as _ios9a6x4;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../../polls/models/poll_kind.dart' as _ijpvpx87;
 import '../../polls/models/poll_option_info.dart' as _id298mjc;
 import '../../polls/models/poll_status.dart' as _igde4y22;
 import '../../polls/models/poll_timer_info.dart' as _i3gzh4dq;
@@ -22,6 +23,7 @@ abstract class PollInfo
   PollInfo._({
     required this.pollId,
     required this.question,
+    _ijpvpx87.PollKind? kind,
     required this.status,
     required this.options,
     required this.createdAt,
@@ -30,11 +32,12 @@ abstract class PollInfo
     this.revealedAt,
     required this.eligibleCount,
     this.timer,
-  });
+  }) : kind = kind ?? _ijpvpx87.PollKind.choice;
 
   factory PollInfo({
     required int pollId,
     required String question,
+    _ijpvpx87.PollKind? kind,
     required _igde4y22.PollStatus status,
     required List<_id298mjc.PollOptionInfo> options,
     required DateTime createdAt,
@@ -49,6 +52,9 @@ abstract class PollInfo
     return PollInfo(
       pollId: jsonSerialization['pollId'] as int,
       question: jsonSerialization['question'] as String,
+      kind: jsonSerialization['kind'] == null
+          ? null
+          : _ijpvpx87.PollKind.fromJson((jsonSerialization['kind'] as String)),
       status: _igde4y22.PollStatus.fromJson(
         (jsonSerialization['status'] as String),
       ),
@@ -82,6 +88,8 @@ abstract class PollInfo
 
   String question;
 
+  _ijpvpx87.PollKind kind;
+
   /// An active poll whose timer has run out is already shown as closed.
   _igde4y22.PollStatus status;
 
@@ -107,6 +115,7 @@ abstract class PollInfo
   PollInfo copyWith({
     int? pollId,
     String? question,
+    _ijpvpx87.PollKind? kind,
     _igde4y22.PollStatus? status,
     List<_id298mjc.PollOptionInfo>? options,
     DateTime? createdAt,
@@ -122,6 +131,7 @@ abstract class PollInfo
       '__className__': 'PollInfo',
       'pollId': pollId,
       'question': question,
+      'kind': kind.toJson(),
       'status': status.toJson(),
       'options': options.toJson(valueToJson: (v) => v.toJson()),
       'createdAt': createdAt.toJson(),
@@ -139,6 +149,7 @@ abstract class PollInfo
       '__className__': 'PollInfo',
       'pollId': pollId,
       'question': question,
+      'kind': kind.toJson(),
       'status': status.toJson(),
       'options': options.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'createdAt': createdAt.toJson(),
@@ -165,6 +176,7 @@ class _PollInfoImpl extends PollInfo {
   _PollInfoImpl({
     required int pollId,
     required String question,
+    _ijpvpx87.PollKind? kind,
     required _igde4y22.PollStatus status,
     required List<_id298mjc.PollOptionInfo> options,
     required DateTime createdAt,
@@ -176,6 +188,7 @@ class _PollInfoImpl extends PollInfo {
   }) : super._(
          pollId: pollId,
          question: question,
+         kind: kind,
          status: status,
          options: options,
          createdAt: createdAt,
@@ -193,6 +206,7 @@ class _PollInfoImpl extends PollInfo {
   PollInfo copyWith({
     int? pollId,
     String? question,
+    _ijpvpx87.PollKind? kind,
     _igde4y22.PollStatus? status,
     List<_id298mjc.PollOptionInfo>? options,
     DateTime? createdAt,
@@ -205,6 +219,7 @@ class _PollInfoImpl extends PollInfo {
     return PollInfo(
       pollId: pollId ?? this.pollId,
       question: question ?? this.question,
+      kind: kind ?? this.kind,
       status: status ?? this.status,
       options: options ?? this.options.map((e0) => e0.copyWith()).toList(),
       createdAt: createdAt ?? this.createdAt,

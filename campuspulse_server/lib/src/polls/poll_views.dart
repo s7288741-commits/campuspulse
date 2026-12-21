@@ -74,9 +74,14 @@ abstract final class PollViews {
     final expired = PollTiming.isExpired(poll, at);
     final sorted = [...options]
       ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder));
+    // The right answer of a quiz goes out only once it is revealed: before
+    // that, no view of the poll (host's included) carries it.
+    final showAnswer =
+        poll.kind == PollKind.quiz && poll.status == PollStatus.revealed;
     return PollInfo(
       pollId: poll.id!,
       question: poll.question,
+      kind: poll.kind,
       status: PollTiming.effectiveStatus(poll, at),
       options: [
         for (final o in sorted)
@@ -84,6 +89,7 @@ abstract final class PollViews {
             optionId: o.id!,
             optionText: o.optionText,
             displayOrder: o.displayOrder,
+            isCorrect: showAnswer ? o.isCorrect : null,
           ),
       ],
       createdAt: poll.createdAt,

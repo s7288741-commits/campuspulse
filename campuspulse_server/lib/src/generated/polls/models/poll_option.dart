@@ -22,13 +22,15 @@ abstract class PollOption
     required this.pollId,
     required this.optionText,
     required this.displayOrder,
-  });
+    bool? isCorrect,
+  }) : isCorrect = isCorrect ?? false;
 
   factory PollOption({
     int? id,
     required int pollId,
     required String optionText,
     required int displayOrder,
+    bool? isCorrect,
   }) = _PollOptionImpl;
 
   factory PollOption.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -37,6 +39,9 @@ abstract class PollOption
       pollId: jsonSerialization['pollId'] as int,
       optionText: jsonSerialization['optionText'] as String,
       displayOrder: jsonSerialization['displayOrder'] as int,
+      isCorrect: jsonSerialization['isCorrect'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['isCorrect']),
     );
   }
 
@@ -55,6 +60,9 @@ abstract class PollOption
   /// 0-based position, as entered by the host.
   int displayOrder;
 
+  /// Quiz only: the right answer. Never sent to a client before reveal.
+  bool isCorrect;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -66,6 +74,7 @@ abstract class PollOption
     int? pollId,
     String? optionText,
     int? displayOrder,
+    bool? isCorrect,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -75,6 +84,7 @@ abstract class PollOption
       'pollId': pollId,
       'optionText': optionText,
       'displayOrder': displayOrder,
+      'isCorrect': isCorrect,
     };
   }
 
@@ -119,11 +129,13 @@ class _PollOptionImpl extends PollOption {
     required int pollId,
     required String optionText,
     required int displayOrder,
+    bool? isCorrect,
   }) : super._(
          id: id,
          pollId: pollId,
          optionText: optionText,
          displayOrder: displayOrder,
+         isCorrect: isCorrect,
        );
 
   /// Returns a shallow copy of this [PollOption]
@@ -135,12 +147,14 @@ class _PollOptionImpl extends PollOption {
     int? pollId,
     String? optionText,
     int? displayOrder,
+    bool? isCorrect,
   }) {
     return PollOption(
       id: id is int? ? id : this.id,
       pollId: pollId ?? this.pollId,
       optionText: optionText ?? this.optionText,
       displayOrder: displayOrder ?? this.displayOrder,
+      isCorrect: isCorrect ?? this.isCorrect,
     );
   }
 }
@@ -162,6 +176,11 @@ class PollOptionUpdateTable extends _is.UpdateTable<PollOptionTable> {
     table.displayOrder,
     value,
   );
+
+  _is.ColumnValue<bool, bool> isCorrect(bool value) => _is.ColumnValue(
+    table.isCorrect,
+    value,
+  );
 }
 
 class PollOptionTable extends _is.Table<int?> {
@@ -179,6 +198,11 @@ class PollOptionTable extends _is.Table<int?> {
       'displayOrder',
       this,
     );
+    isCorrect = _is.ColumnBool(
+      'isCorrect',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final PollOptionUpdateTable updateTable;
@@ -191,12 +215,16 @@ class PollOptionTable extends _is.Table<int?> {
   /// 0-based position, as entered by the host.
   late final _is.ColumnInt displayOrder;
 
+  /// Quiz only: the right answer. Never sent to a client before reveal.
+  late final _is.ColumnBool isCorrect;
+
   @override
   List<_is.Column> get columns => [
     id,
     pollId,
     optionText,
     displayOrder,
+    isCorrect,
   ];
 }
 

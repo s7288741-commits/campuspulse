@@ -8,6 +8,7 @@ import '../generated/protocol.dart';
 import '../realtime/room_events.dart';
 import '../results/results_service.dart';
 import 'local_poll_expiry.dart';
+import 'poll_shape.dart';
 import 'poll_timing.dart';
 import 'poll_views.dart';
 
@@ -24,11 +25,21 @@ abstract final class PollService {
     String roomCode,
     String hostToken,
     String question,
-    List<String> options,
-  ) async {
+    List<String> options, {
+    PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
+  }) async {
     final room = await Access.host(session, roomCode, hostToken);
     final cleanQuestion = Validate.question(question);
-    final cleanOptions = Validate.options(options);
+    final shape = PollShape.from(
+      kind: kind,
+      options: options,
+      correctOption: correctOption,
+      ratingMin: ratingMin,
+      ratingMax: ratingMax,
+    );
 
     // Poll and options are saved together or not at all.
     final created = await session.db.transaction((tx) async {
@@ -41,7 +52,7 @@ abstract final class PollService {
         tx,
         current.id!,
         cleanQuestion,
-        cleanOptions,
+        shape,
       );
       return PollViews.toInfo(poll, rows);
     });
@@ -101,10 +112,20 @@ abstract final class PollService {
     String question,
     List<String> options, {
     int? durationSeconds,
+    PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
   }) async {
     final room = await Access.host(session, roomCode, hostToken);
     final cleanQuestion = Validate.question(question);
-    final cleanOptions = Validate.options(options);
+    final shape = PollShape.from(
+      kind: kind,
+      options: options,
+      correctOption: correctOption,
+      ratingMin: ratingMin,
+      ratingMax: ratingMax,
+    );
     final durationMs = PollTiming.durationMs(durationSeconds);
 
     final outcome = await session.db.transaction((tx) async {
@@ -120,7 +141,7 @@ abstract final class PollService {
         tx,
         current.id!,
         cleanQuestion,
-        cleanOptions,
+        shape,
       );
       return _startInTx(session, tx, current, poll, durationMs);
     });
@@ -353,6 +374,12 @@ abstract final class PollService {
             ),
             transaction: tx,
           );
+          // Quiz points are written here, once: a poll is revealed only
+          // once (the status moves one way), and only the server knows the
+          // right answer. Clients never send a score.
+          if (updated.kind == PollKind.quiz) {
+            await _scoreQuiz(session, updated.id!, tx);
+          }
           final info = await _info(session, updated, tx, now);
           return (
             info,
@@ -376,6 +403,22 @@ abstract final class PollService {
     );
     await _cancelExpiry(session, pollId);
     return results;
+  }
+
+  /// 1 point for each answer that picked the right option, 0 otherwise.
+  static Future<void> _scoreQuiz(
+    Session session,
+    int pollId,
+    Transaction tx,
+  ) async {
+    await session.db.unsafeExecute(
+      'UPDATE "vote" AS v SET "points" = '
+      'CASE WHEN o."isCorrect" THEN 1 ELSE 0 END '
+      'FROM "poll_option" AS o '
+      'WHERE v."pollId" = @pollId AND o."id" = v."optionId"',
+      parameters: QueryParameters.named({'pollId': pollId}),
+      transaction: tx,
+    );
   }
 
   /// Run by [PollExpiryCall] when a timer should have ended. Closes the poll
@@ -414,26 +457,35 @@ abstract final class PollService {
     Transaction tx,
     int roomId,
     String question,
-    List<String> options,
+    PollShape shape,
   ) async {
     final poll = await Poll.db.insertRow(
       session,
       Poll(
         roomId: roomId,
         question: question,
+        kind: shape.kind,
         status: PollStatus.draft,
         createdAt: _now(),
       ),
       transaction: tx,
     );
-    final rows = await PollOption.db.insert(
-      session,
-      [
-        for (var i = 0; i < options.length; i++)
-          PollOption(pollId: poll.id!, optionText: options[i], displayOrder: i),
-      ],
-      transaction: tx,
-    );
+    final options = shape.options;
+    final rows = options.isEmpty
+        ? <PollOption>[]
+        : await PollOption.db.insert(
+            session,
+            [
+              for (var i = 0; i < options.length; i++)
+                PollOption(
+                  pollId: poll.id!,
+                  optionText: options[i],
+                  displayOrder: i,
+                  isCorrect: i == shape.correctIndex,
+                ),
+            ],
+            transaction: tx,
+          );
     return (poll, rows);
   }
 

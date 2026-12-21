@@ -3,6 +3,7 @@
 class: VoteReceipt
 fields:
   pollId: int
-  optionId: int
+  ### The option picked (choice, rating, quiz); null otherwise.
+  optionId: int?
   totalVotes: int
   votedAt: DateTime

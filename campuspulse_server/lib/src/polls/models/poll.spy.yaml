@@ -6,6 +6,8 @@ fields:
   ### Owning room. Deleting a room deletes its polls.
   roomId: int, relation(parent=room, onDelete=Cascade)
   question: String
+  ### What the poll asks for. Polls created before kinds existed are choice.
+  kind: PollKind, default=choice
   status: PollStatus
   createdAt: DateTime
   startedAt: DateTime?

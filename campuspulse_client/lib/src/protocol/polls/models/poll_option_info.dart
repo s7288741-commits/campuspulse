@@ -19,12 +19,14 @@ abstract class PollOptionInfo
     required this.optionId,
     required this.optionText,
     required this.displayOrder,
+    this.isCorrect,
   });
 
   factory PollOptionInfo({
     required int optionId,
     required String optionText,
     required int displayOrder,
+    bool? isCorrect,
   }) = _PollOptionInfoImpl;
 
   factory PollOptionInfo.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -32,6 +34,9 @@ abstract class PollOptionInfo
       optionId: jsonSerialization['optionId'] as int,
       optionText: jsonSerialization['optionText'] as String,
       displayOrder: jsonSerialization['displayOrder'] as int,
+      isCorrect: jsonSerialization['isCorrect'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['isCorrect']),
     );
   }
 
@@ -41,6 +46,10 @@ abstract class PollOptionInfo
 
   int displayOrder;
 
+  /// Quiz only, and only once the poll is revealed: true for the right
+  /// answer. Null otherwise, so the answer cannot leak before the reveal.
+  bool? isCorrect;
+
   /// Returns a shallow copy of this [PollOptionInfo]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -48,6 +57,7 @@ abstract class PollOptionInfo
     int? optionId,
     String? optionText,
     int? displayOrder,
+    bool? isCorrect,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -56,6 +66,7 @@ abstract class PollOptionInfo
       'optionId': optionId,
       'optionText': optionText,
       'displayOrder': displayOrder,
+      if (isCorrect != null) 'isCorrect': isCorrect,
     };
   }
 
@@ -66,6 +77,7 @@ abstract class PollOptionInfo
       'optionId': optionId,
       'optionText': optionText,
       'displayOrder': displayOrder,
+      if (isCorrect != null) 'isCorrect': isCorrect,
     };
   }
 
@@ -75,15 +87,19 @@ abstract class PollOptionInfo
   }
 }
 
+class _Undefined {}
+
 class _PollOptionInfoImpl extends PollOptionInfo {
   _PollOptionInfoImpl({
     required int optionId,
     required String optionText,
     required int displayOrder,
+    bool? isCorrect,
   }) : super._(
          optionId: optionId,
          optionText: optionText,
          displayOrder: displayOrder,
+         isCorrect: isCorrect,
        );
 
   /// Returns a shallow copy of this [PollOptionInfo]
@@ -94,11 +110,13 @@ class _PollOptionInfoImpl extends PollOptionInfo {
     int? optionId,
     String? optionText,
     int? displayOrder,
+    Object? isCorrect = _Undefined,
   }) {
     return PollOptionInfo(
       optionId: optionId ?? this.optionId,
       optionText: optionText ?? this.optionText,
       displayOrder: displayOrder ?? this.displayOrder,
+      isCorrect: isCorrect is bool? ? isCorrect : this.isCorrect,
     );
   }
 }

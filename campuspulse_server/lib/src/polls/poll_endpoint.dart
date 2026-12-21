@@ -8,8 +8,15 @@ import 'poll_service.dart';
 class PollEndpoint extends Endpoint {
   /// Host creates a poll (status `draft`, invisible to participants).
   ///
-  /// Input: question 1-200 characters; 2-6 options, each 1-80 characters,
-  /// no duplicates (ignoring case). Options keep the given order.
+  /// Input: question 1-200 characters. [kind] (default `choice`) decides
+  /// the rest:
+  /// - `choice`, `multiChoice`: 2-6 options, each 1-80 characters, no
+  ///   duplicates (ignoring case). Options keep the given order.
+  /// - `quiz`: the same options, and [correctOption], the index of the right
+  ///   one. It stays on the server until the poll is revealed.
+  /// - `rating`: no options; a scale from [ratingMin] (default 1) to
+  ///   [ratingMax] (default 5), within 0-10. The server writes the options.
+  /// - `wordCloud`: no options; people answer with a short text.
   ///
   /// Errors: `invalidInput`, `roomNotFound`, `roomEnded`,
   /// `unauthorized` (bad token), `forbidden` (participant token).
@@ -18,8 +25,22 @@ class PollEndpoint extends Endpoint {
     String roomCode,
     String hostToken,
     String question,
-    List<String> options,
-  ) => PollService.create(session, roomCode, hostToken, question, options);
+    List<String> options, {
+    PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
+  }) => PollService.create(
+    session,
+    roomCode,
+    hostToken,
+    question,
+    options,
+    kind: kind,
+    correctOption: correctOption,
+    ratingMin: ratingMin,
+    ratingMax: ratingMax,
+  );
 
   /// Host starts a draft poll: it becomes `active` and the room `live`.
   /// One poll runs at a time: a poll that is still running is closed first
@@ -79,6 +100,10 @@ class PollEndpoint extends Endpoint {
     String question,
     List<String> options, {
     int? durationSeconds,
+    PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
   }) => PollService.launch(
     session,
     roomCode,
@@ -86,6 +111,10 @@ class PollEndpoint extends Endpoint {
     question,
     options,
     durationSeconds: durationSeconds,
+    kind: kind,
+    correctOption: correctOption,
+    ratingMin: ratingMin,
+    ratingMax: ratingMax,
   );
 
   /// Host stops voting without revealing: `active` -> `closed`. Results stay
@@ -141,7 +170,8 @@ class PollEndpoint extends Endpoint {
     durationSeconds,
   );
 
-  /// Participant casts their single vote in an active poll.
+  /// Participant casts their single vote in an active choice, rating or
+  /// quiz poll (a quiz answer is not told whether it is right).
   ///
   /// Returns a [VoteReceipt] with the total number of votes only (per-option
   /// counts stay hidden until the host reveals results).
@@ -163,6 +193,46 @@ class PollEndpoint extends Endpoint {
     participantToken,
     pollId,
     optionId,
+  );
+
+  /// Participant answers a multiChoice poll with one or more options. Same
+  /// rules as [submitVote]: one answer per person, which cannot be changed.
+  ///
+  /// Errors: as [submitVote], and `invalidInput` (no option, an option
+  /// twice, or not a multiChoice poll).
+  Future<VoteReceipt> submitChoices(
+    Session session,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    List<int> optionIds,
+  ) => VoteService.submitChoices(
+    session,
+    roomCode,
+    participantToken,
+    pollId,
+    optionIds,
+  );
+
+  /// Participant answers a wordCloud poll with a short text: at most 3
+  /// words and 30 characters. It is stored normalised (lower case, single
+  /// spaces, no punctuation at either end), so "Pizza!" and "pizza" count
+  /// as the same answer.
+  ///
+  /// Errors: as [submitVote], and `invalidInput` (empty, too long, or not a
+  /// wordCloud poll).
+  Future<VoteReceipt> submitText(
+    Session session,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    String text,
+  ) => VoteService.submitText(
+    session,
+    roomCode,
+    participantToken,
+    pollId,
+    text,
   );
 
   /// Host reveals the results of an active or closed poll. Voting ends at

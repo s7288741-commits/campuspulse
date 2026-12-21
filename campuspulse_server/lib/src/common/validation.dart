@@ -81,6 +81,39 @@ abstract final class Validate {
     return cleaned;
   }
 
+  static const wordMaxLength = 30;
+  static const wordMaxWords = 3;
+  static final RegExp _edgePunctuation = RegExp(
+    r'^[\s.,;:!?"\x27()\[\]{}\u2018\u2019\u201C\u201D-]+|'
+    r'[\s.,;:!?"\x27()\[\]{}\u2018\u2019\u201C\u201D-]+$',
+  );
+
+  /// Word-cloud answer, normalised so the same answer is counted once:
+  /// lower case, single spaces, no punctuation at either end
+  /// ("  Pizza! " -> "pizza"). 1-30 characters and at most 3 words.
+  static String word(String raw) {
+    final value = _text(
+      raw,
+      field: 'Answer',
+      maxLength: 200,
+    ).replaceAll(_edgePunctuation, '').toLowerCase();
+    if (value.isEmpty) {
+      throw cpError(
+        CampusPulseErrorCode.invalidInput,
+        'Answer must contain a word.',
+      );
+    }
+    if (value.runes.length > wordMaxLength ||
+        value.split(' ').length > wordMaxWords) {
+      throw cpError(
+        CampusPulseErrorCode.invalidInput,
+        'Keep it short: at most $wordMaxWords words and $wordMaxLength '
+        'characters.',
+      );
+    }
+    return value;
+  }
+
   /// Accepts lower case and surrounding spaces ("k7qm2x " -> "K7QM2X").
   static String roomCode(String raw) {
     final code = raw.trim().toUpperCase();

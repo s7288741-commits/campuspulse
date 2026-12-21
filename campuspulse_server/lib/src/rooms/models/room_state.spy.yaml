@@ -23,6 +23,12 @@ fields:
   ### The option the caller voted for in currentPoll; null if they have not
   ### voted, or if the caller is the host.
   viewerVoteOptionId: int?
+  ### True once the caller has answered currentPoll (any kind of poll).
+  viewerAnswered: bool, default=false
+  ### multiChoice: the options the caller picked in currentPoll.
+  viewerVoteOptionIds: List<int>?
+  ### wordCloud: the caller's answer in currentPoll, as stored.
+  viewerVoteText: String?
   ### Results of currentPoll. Participants: only once it is revealed.
   ### Host: always (live counts while voting). Null when there is no poll.
   currentPollResults: PollResults?

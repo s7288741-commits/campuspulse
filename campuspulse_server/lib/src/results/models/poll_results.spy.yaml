@@ -2,7 +2,14 @@
 class: PollResults
 fields:
   pollId: int
-  ### Equals the sum of the option votes.
+  ### Number of people who answered. For choice, rating and quiz polls it
+  ### equals the sum of the option votes; in a multiChoice poll one person
+  ### can count for several options.
   totalVotes: int
-  ### In display order.
+  ### In display order. Empty for a wordCloud poll.
   options: List<OptionResult>
+  ### rating only: mean of the answers, null while nobody has answered.
+  average: double?
+  ### wordCloud only: the most given answers (at most 50), most first,
+  ### then alphabetical.
+  words: List<WordCount>?

@@ -1,0 +1,11 @@
+### One person on the quiz leaderboard.
+class: LeaderboardEntry
+fields:
+  participantId: int
+  nickname: String
+  ### Sum of the points of revealed quiz polls (1 per right answer).
+  points: int
+  ### Revealed quiz polls this person answered.
+  answered: int
+  ### Competition ranking: equal points share a rank (1, 1, 3).
+  rank: int

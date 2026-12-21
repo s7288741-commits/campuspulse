@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../common/errors.dart';
 import '../common/room_access.dart';
+import '../common/validation.dart';
 import '../generated/protocol.dart';
 import '../polls/poll_timing.dart';
 import '../polls/poll_views.dart';
@@ -9,17 +10,130 @@ import '../realtime/room_events.dart';
 import '../results/results_service.dart';
 
 /// Vote business logic.
+///
+/// Every kind of answer is one [Vote] row per participant and poll, so the
+/// one-answer-per-poll rule is the same unique index for every poll kind.
 abstract final class VoteService {
   static const _uniqueVoteIndex = 'vote_poll_participant_unique_idx';
 
-  /// Saves one vote. Identity comes only from [participantToken]; [pollId]
-  /// and [optionId] are references that are checked against the caller's room.
+  /// One option: choice, rating and quiz polls. Identity comes only from
+  /// [participantToken]; [pollId] and [optionId] are references that are
+  /// checked against the caller's room.
   static Future<VoteReceipt> submit(
     Session session,
     String roomCode,
     String participantToken,
     int pollId,
     int optionId,
+  ) => _answer(
+    session,
+    roomCode,
+    participantToken,
+    pollId,
+    const {PollKind.choice, PollKind.rating, PollKind.quiz},
+    (tx, poll, participant) async {
+      final option = await _optionsOf(session, tx, poll, [optionId]);
+      final vote = await _insertVote(
+        session,
+        tx,
+        Vote(
+          pollId: poll.id!,
+          participantId: participant.id!,
+          optionId: option.single.id!,
+          createdAt: _now(),
+        ),
+      );
+      return vote;
+    },
+  );
+
+  /// One or more options: multiChoice polls.
+  static Future<VoteReceipt> submitChoices(
+    Session session,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    List<int> optionIds,
+  ) => _answer(
+    session,
+    roomCode,
+    participantToken,
+    pollId,
+    const {PollKind.multiChoice},
+    (tx, poll, participant) async {
+      if (optionIds.isEmpty) {
+        throw cpError(
+          CampusPulseErrorCode.invalidInput,
+          'Pick at least one option.',
+        );
+      }
+      if (optionIds.toSet().length != optionIds.length) {
+        throw cpError(
+          CampusPulseErrorCode.invalidInput,
+          'Each option can be picked once.',
+        );
+      }
+      final options = await _optionsOf(session, tx, poll, optionIds);
+      final vote = await _insertVote(
+        session,
+        tx,
+        Vote(
+          pollId: poll.id!,
+          participantId: participant.id!,
+          createdAt: _now(),
+        ),
+      );
+      await VoteChoice.db.insert(
+        session,
+        [
+          for (final o in options)
+            VoteChoice(voteId: vote.id!, pollId: poll.id!, optionId: o.id!),
+        ],
+        transaction: tx,
+      );
+      return vote;
+    },
+  );
+
+  /// A short text answer: wordCloud polls.
+  static Future<VoteReceipt> submitText(
+    Session session,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    String text,
+  ) {
+    // Checked before any database work: bad input costs nothing.
+    final word = Validate.word(text);
+    return _answer(
+      session,
+      roomCode,
+      participantToken,
+      pollId,
+      const {PollKind.wordCloud},
+      (tx, poll, participant) => _insertVote(
+        session,
+        tx,
+        Vote(
+          pollId: poll.id!,
+          participantId: participant.id!,
+          text: word,
+          createdAt: _now(),
+        ),
+      ),
+    );
+  }
+
+  /// The checks every answer goes through, the [save] step for its kind,
+  /// and the announcement after commit.
+  static Future<VoteReceipt> _answer(
+    Session session,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    Set<PollKind> kinds,
+    Future<Vote> Function(Transaction tx, Poll poll, Participant participant)
+    save,
   ) async {
     // 1. Authenticate: a participant of THIS room (host cannot vote).
     final access = await Access.participant(
@@ -72,7 +186,7 @@ abstract final class VoteService {
           );
         }
         if (poll.status != PollStatus.active ||
-            PollTiming.isExpired(poll, DateTime.now().toUtc())) {
+            PollTiming.isExpired(poll, _now())) {
           throw cpError(
             CampusPulseErrorCode.votingClosed,
             'Voting for this poll is closed.',
@@ -85,16 +199,11 @@ abstract final class VoteService {
           );
         }
 
-        // 5. The option must belong to this exact poll.
-        final option = await PollOption.db.findFirstRow(
-          session,
-          where: (t) => t.id.equals(optionId) & t.pollId.equals(poll.id!),
-          transaction: tx,
-        );
-        if (option == null) {
+        // 5. The answer must fit the kind of poll.
+        if (!kinds.contains(poll.kind)) {
           throw cpError(
-            CampusPulseErrorCode.invalidOption,
-            'That option does not belong to this poll.',
+            CampusPulseErrorCode.invalidInput,
+            'This poll takes a different kind of answer.',
           );
         }
 
@@ -108,19 +217,10 @@ abstract final class VoteService {
         );
         if (existing != null) throw _alreadyVoted();
 
-        // 7. Insert. If two requests from the same participant race past
+        // 7. Save. If two requests from the same participant race past
         //    step 6, the unique index lets exactly one insert succeed; the
         //    other raises a unique violation, handled below.
-        final vote = await Vote.db.insertRow(
-          session,
-          Vote(
-            pollId: poll.id!,
-            participantId: participant.id!,
-            optionId: option.id!,
-            createdAt: DateTime.now().toUtc(),
-          ),
-          transaction: tx,
-        );
+        final vote = await save(tx, poll, participant);
         final total = await Vote.db.count(
           session,
           where: (t) => t.pollId.equals(poll.id!),
@@ -141,11 +241,11 @@ abstract final class VoteService {
 
     // Only reached after a successful commit: a rejected vote announces
     // nothing. Participants get the total only; the host also gets live
-    // per-option results. Counts are read from PostgreSQL after commit, so
-    // they include this vote. When many votes land at once, two events can
-    // arrive out of order (a count of 4 after 5). Votes are never removed,
-    // so clients keep the highest totalVotes seen for a poll; the reveal,
-    // the snapshot and getRoomState always give exact numbers.
+    // results. Counts are read from PostgreSQL after commit, so they include
+    // this vote. When many votes land at once, two events can arrive out of
+    // order (a count of 4 after 5). Votes are never removed, so clients keep
+    // the highest totalVotes seen for a poll; the reveal, the snapshot and
+    // getRoomState always give exact numbers.
     final roomId = access.room.id!;
     await RoomEvents.announce(session, roomId, () async {
       final poll = await PollViews.byId(session, pollId);
@@ -169,13 +269,40 @@ abstract final class VoteService {
     return receipt;
   }
 
+  /// The options [ids] of [poll], all of which must belong to it.
+  static Future<List<PollOption>> _optionsOf(
+    Session session,
+    Transaction tx,
+    Poll poll,
+    List<int> ids,
+  ) async {
+    final options = await PollOption.db.find(
+      session,
+      where: (t) => t.id.inSet(ids.toSet()) & t.pollId.equals(poll.id!),
+      transaction: tx,
+    );
+    if (options.length != ids.toSet().length) {
+      throw cpError(
+        CampusPulseErrorCode.invalidOption,
+        'That option does not belong to this poll.',
+      );
+    }
+    return options;
+  }
+
+  static Future<Vote> _insertVote(Session session, Transaction tx, Vote v) =>
+      Vote.db.insertRow(session, v, transaction: tx);
+
+  static DateTime _now() => DateTime.now().toUtc();
+
   static CampusPulseException _alreadyVoted() => cpError(
     CampusPulseErrorCode.alreadyVoted,
     'You have already voted in this poll.',
   );
 
-  /// Total votes in [pollId], and the option [participantId] chose (if any).
-  static Future<(int total, int? optionId)> progress(
+  /// Total answers in [pollId], and [participantId]'s own answer: its
+  /// vote row (null if none) and, for multiChoice, the options picked.
+  static Future<(int total, Vote? mine, List<int>? picked)> progress(
     Session session,
     int pollId,
     int? participantId,
@@ -184,12 +311,20 @@ abstract final class VoteService {
       session,
       where: (t) => t.pollId.equals(pollId),
     );
-    if (participantId == null) return (total, null);
+    if (participantId == null) return (total, null, null);
     final mine = await Vote.db.findFirstRow(
       session,
       where: (t) =>
           t.pollId.equals(pollId) & t.participantId.equals(participantId),
     );
-    return (total, mine?.optionId);
+    if (mine == null || mine.optionId != null || mine.text != null) {
+      return (total, mine, null);
+    }
+    final picked = await VoteChoice.db.find(
+      session,
+      where: (t) => t.voteId.equals(mine.id!),
+      orderBy: (t) => t.optionId,
+    );
+    return (total, mine, [for (final c in picked) c.optionId]);
   }
 }

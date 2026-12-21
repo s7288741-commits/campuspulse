@@ -18,14 +18,14 @@ abstract class VoteReceipt
     implements _is.SerializableModel, _is.ProtocolSerialization {
   VoteReceipt._({
     required this.pollId,
-    required this.optionId,
+    this.optionId,
     required this.totalVotes,
     required this.votedAt,
   });
 
   factory VoteReceipt({
     required int pollId,
-    required int optionId,
+    int? optionId,
     required int totalVotes,
     required DateTime votedAt,
   }) = _VoteReceiptImpl;
@@ -33,7 +33,7 @@ abstract class VoteReceipt
   factory VoteReceipt.fromJson(Map<String, dynamic> jsonSerialization) {
     return VoteReceipt(
       pollId: jsonSerialization['pollId'] as int,
-      optionId: jsonSerialization['optionId'] as int,
+      optionId: jsonSerialization['optionId'] as int?,
       totalVotes: jsonSerialization['totalVotes'] as int,
       votedAt: _is.DateTimeJsonExtension.fromJson(jsonSerialization['votedAt']),
     );
@@ -41,7 +41,8 @@ abstract class VoteReceipt
 
   int pollId;
 
-  int optionId;
+  /// The option picked (choice, rating, quiz); null otherwise.
+  int? optionId;
 
   int totalVotes;
 
@@ -61,7 +62,7 @@ abstract class VoteReceipt
     return {
       '__className__': 'VoteReceipt',
       'pollId': pollId,
-      'optionId': optionId,
+      if (optionId != null) 'optionId': optionId,
       'totalVotes': totalVotes,
       'votedAt': votedAt.toJson(),
     };
@@ -72,7 +73,7 @@ abstract class VoteReceipt
     return {
       '__className__': 'VoteReceipt',
       'pollId': pollId,
-      'optionId': optionId,
+      if (optionId != null) 'optionId': optionId,
       'totalVotes': totalVotes,
       'votedAt': votedAt.toJson(),
     };
@@ -84,10 +85,12 @@ abstract class VoteReceipt
   }
 }
 
+class _Undefined {}
+
 class _VoteReceiptImpl extends VoteReceipt {
   _VoteReceiptImpl({
     required int pollId,
-    required int optionId,
+    int? optionId,
     required int totalVotes,
     required DateTime votedAt,
   }) : super._(
@@ -103,13 +106,13 @@ class _VoteReceiptImpl extends VoteReceipt {
   @override
   VoteReceipt copyWith({
     int? pollId,
-    int? optionId,
+    Object? optionId = _Undefined,
     int? totalVotes,
     DateTime? votedAt,
   }) {
     return VoteReceipt(
       pollId: pollId ?? this.pollId,
-      optionId: optionId ?? this.optionId,
+      optionId: optionId is int? ? optionId : this.optionId,
       totalVotes: totalVotes ?? this.totalVotes,
       votedAt: votedAt ?? this.votedAt,
     );

@@ -1,0 +1,8 @@
+### Quiz leaderboard of a room, computed from stored points.
+class: Leaderboard
+fields:
+  roomId: int
+  ### Quiz polls revealed so far; only these count.
+  revealedQuizzes: int
+  ### Everyone still in the room, best first; ties by nickname.
+  entries: List<LeaderboardEntry>

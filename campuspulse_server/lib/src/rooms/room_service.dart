@@ -180,7 +180,7 @@ abstract final class RoomService {
     );
     final polls = await PollViews.forRoom(session, room.id!);
     final currentPoll = PollViews.current(polls);
-    final (int, int?)? progress = currentPoll == null
+    final (int, Vote?, List<int>?)? progress = currentPoll == null
         ? null
         : await VoteService.progress(
             session,
@@ -201,7 +201,10 @@ abstract final class RoomService {
       viewerParticipantId: viewerParticipantId,
       currentPoll: currentPoll,
       currentPollTotalVotes: progress?.$1,
-      viewerVoteOptionId: progress?.$2,
+      viewerVoteOptionId: progress?.$2?.optionId,
+      viewerAnswered: progress?.$2 != null,
+      viewerVoteOptionIds: progress?.$3,
+      viewerVoteText: progress?.$2?.text,
       currentPollResults: results,
       questions: await QaViews.forViewer(
         session,

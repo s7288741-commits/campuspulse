@@ -28,4 +28,12 @@ abstract final class Percentages {
     }
     return [for (final t in tenths) t / 10];
   }
+
+  /// Share of [people] for each count in [votes] (one decimal, rounded half
+  /// up in whole tenths). Used where one person can pick several options,
+  /// so the values do not have to add up to 100.
+  static List<double> ofPeople(List<int> votes, int people) => [
+    for (final v in votes)
+      people == 0 ? 0.0 : ((v * 2000 ~/ people) + 1) ~/ 2 / 10,
+  ];
 }

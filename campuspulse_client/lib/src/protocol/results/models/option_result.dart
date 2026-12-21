@@ -49,8 +49,10 @@ abstract class OptionResult
 
   int votes;
 
-  /// Share of all votes in percent with one decimal (e.g. 33.4). The values
-  /// of a poll always add up to exactly 100.0 (or are all 0 with no votes).
+  /// Percent with one decimal (e.g. 33.4). Share of all votes: the values
+  /// of a poll add up to exactly 100.0 (or are all 0 with no votes). In a
+  /// multiChoice poll: share of the people who answered, so the values can
+  /// add up to more than 100.
   double percentage;
 
   /// Returns a shallow copy of this [OptionResult]

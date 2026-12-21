@@ -19,7 +19,9 @@ abstract class Vote implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.id,
     required this.pollId,
     required this.participantId,
-    required this.optionId,
+    this.optionId,
+    this.text,
+    this.points,
     required this.createdAt,
   });
 
@@ -27,7 +29,9 @@ abstract class Vote implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? id,
     required int pollId,
     required int participantId,
-    required int optionId,
+    int? optionId,
+    String? text,
+    int? points,
     required DateTime createdAt,
   }) = _VoteImpl;
 
@@ -36,7 +40,9 @@ abstract class Vote implements _is.TableRow<int?>, _is.ProtocolSerialization {
       id: jsonSerialization['id'] as int?,
       pollId: jsonSerialization['pollId'] as int,
       participantId: jsonSerialization['participantId'] as int,
-      optionId: jsonSerialization['optionId'] as int,
+      optionId: jsonSerialization['optionId'] as int?,
+      text: jsonSerialization['text'] as String?,
+      points: jsonSerialization['points'] as int?,
       createdAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
@@ -55,8 +61,17 @@ abstract class Vote implements _is.TableRow<int?>, _is.ProtocolSerialization {
   int participantId;
 
   /// Must belong to the same poll; checked by the server inside the vote
-  /// transaction (options are never edited after creation).
-  int optionId;
+  /// transaction (options are never edited after creation). Set for
+  /// choice, rating and quiz polls; null for multiChoice (see VoteChoice)
+  /// and wordCloud.
+  int? optionId;
+
+  /// wordCloud only: the answer, normalised (lower case, single spaces).
+  String? text;
+
+  /// quiz only: written by the server when the poll is revealed
+  /// (1 for the right answer, else 0). Null before the reveal.
+  int? points;
 
   DateTime createdAt;
 
@@ -71,6 +86,8 @@ abstract class Vote implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? pollId,
     int? participantId,
     int? optionId,
+    String? text,
+    int? points,
     DateTime? createdAt,
   });
   @override
@@ -80,7 +97,9 @@ abstract class Vote implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (id != null) 'id': id,
       'pollId': pollId,
       'participantId': participantId,
-      'optionId': optionId,
+      if (optionId != null) 'optionId': optionId,
+      if (text != null) 'text': text,
+      if (points != null) 'points': points,
       'createdAt': createdAt.toJson(),
     };
   }
@@ -125,13 +144,17 @@ class _VoteImpl extends Vote {
     int? id,
     required int pollId,
     required int participantId,
-    required int optionId,
+    int? optionId,
+    String? text,
+    int? points,
     required DateTime createdAt,
   }) : super._(
          id: id,
          pollId: pollId,
          participantId: participantId,
          optionId: optionId,
+         text: text,
+         points: points,
          createdAt: createdAt,
        );
 
@@ -143,14 +166,18 @@ class _VoteImpl extends Vote {
     Object? id = _Undefined,
     int? pollId,
     int? participantId,
-    int? optionId,
+    Object? optionId = _Undefined,
+    Object? text = _Undefined,
+    Object? points = _Undefined,
     DateTime? createdAt,
   }) {
     return Vote(
       id: id is int? ? id : this.id,
       pollId: pollId ?? this.pollId,
       participantId: participantId ?? this.participantId,
-      optionId: optionId ?? this.optionId,
+      optionId: optionId is int? ? optionId : this.optionId,
+      text: text is String? ? text : this.text,
+      points: points is int? ? points : this.points,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -169,8 +196,18 @@ class VoteUpdateTable extends _is.UpdateTable<VoteTable> {
     value,
   );
 
-  _is.ColumnValue<int, int> optionId(int value) => _is.ColumnValue(
+  _is.ColumnValue<int, int> optionId(int? value) => _is.ColumnValue(
     table.optionId,
+    value,
+  );
+
+  _is.ColumnValue<String, String> text(String? value) => _is.ColumnValue(
+    table.text,
+    value,
+  );
+
+  _is.ColumnValue<int, int> points(int? value) => _is.ColumnValue(
+    table.points,
     value,
   );
 
@@ -196,6 +233,14 @@ class VoteTable extends _is.Table<int?> {
       'optionId',
       this,
     );
+    text = _is.ColumnString(
+      'text',
+      this,
+    );
+    points = _is.ColumnInt(
+      'points',
+      this,
+    );
     createdAt = _is.ColumnDateTime(
       'createdAt',
       this,
@@ -209,8 +254,17 @@ class VoteTable extends _is.Table<int?> {
   late final _is.ColumnInt participantId;
 
   /// Must belong to the same poll; checked by the server inside the vote
-  /// transaction (options are never edited after creation).
+  /// transaction (options are never edited after creation). Set for
+  /// choice, rating and quiz polls; null for multiChoice (see VoteChoice)
+  /// and wordCloud.
   late final _is.ColumnInt optionId;
+
+  /// wordCloud only: the answer, normalised (lower case, single spaces).
+  late final _is.ColumnString text;
+
+  /// quiz only: written by the server when the poll is revealed
+  /// (1 for the right answer, else 0). Null before the reveal.
+  late final _is.ColumnInt points;
 
   late final _is.ColumnDateTime createdAt;
 
@@ -220,6 +274,8 @@ class VoteTable extends _is.Table<int?> {
     pollId,
     participantId,
     optionId,
+    text,
+    points,
     createdAt,
   ];
 }

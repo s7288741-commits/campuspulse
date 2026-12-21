@@ -6,11 +6,18 @@ fields:
   pollId: int, relation(parent=poll, onDelete=Cascade)
   participantId: int, relation(parent=participant, onDelete=Cascade)
   ### Must belong to the same poll; checked by the server inside the vote
-  ### transaction (options are never edited after creation).
-  optionId: int, relation(parent=poll_option, onDelete=Cascade)
+  ### transaction (options are never edited after creation). Set for
+  ### choice, rating and quiz polls; null for multiChoice (see VoteChoice)
+  ### and wordCloud.
+  optionId: int?, relation(parent=poll_option, onDelete=Cascade)
+  ### wordCloud only: the answer, normalised (lower case, single spaces).
+  text: String?
+  ### quiz only: written by the server when the poll is revealed
+  ### (1 for the right answer, else 0). Null before the reveal.
+  points: int?
   createdAt: DateTime
 indexes:
-  ### The one-vote-per-poll rule, enforced by PostgreSQL itself.
+  ### The one-answer-per-poll rule, for every kind of poll, enforced by PostgreSQL itself.
   vote_poll_participant_unique_idx:
     fields: pollId, participantId
     unique: true

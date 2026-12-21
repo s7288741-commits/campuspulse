@@ -3,6 +3,7 @@ class: PollInfo
 fields:
   pollId: int
   question: String
+  kind: PollKind, default=choice
   ### An active poll whose timer has run out is already shown as closed.
   status: PollStatus
   options: List<PollOptionInfo>

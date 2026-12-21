@@ -1,0 +1,16 @@
+### One option picked in a multiChoice answer. Database row (serverOnly).
+### The answer itself is the [Vote] row, so the one-answer-per-poll rule
+### holds for multiChoice polls too.
+class: VoteChoice
+serverOnly: true
+table: vote_choice
+fields:
+  voteId: int, relation(parent=vote, onDelete=Cascade)
+  pollId: int, relation(parent=poll, onDelete=Cascade)
+  optionId: int, relation(parent=poll_option, onDelete=Cascade)
+indexes:
+  vote_choice_vote_option_unique_idx:
+    fields: voteId, optionId
+    unique: true
+  vote_choice_poll_option_idx:
+    fields: pollId, optionId

@@ -12,12 +12,15 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:campuspulse_server/src/generated/future_calls.dart'
     as _iz14xp6v;
+import 'package:campuspulse_server/src/generated/polls/models/poll_kind.dart'
+    as _irrep8uu;
 import 'package:campuspulse_server/src/generated/qa/models/question_action.dart'
     as _it4wn006;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../greetings/greeting_endpoint.dart' as _il624ik7;
 import '../polls/poll_endpoint.dart' as _ia14f6eo;
 import '../qa/qa_endpoint.dart' as _i0qgkg07;
+import '../quiz/quiz_endpoint.dart' as _iskif4sw;
 import '../rooms/room_endpoint.dart' as _idkvzxf4;
 export 'future_calls.dart' show ServerpodFutureCallsGetter;
 
@@ -46,6 +49,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'qa',
+          null,
+        ),
+      'quiz': _iskif4sw.QuizEndpoint()
+        ..initialize(
+          server,
+          'quiz',
           null,
         ),
       'room': _idkvzxf4.RoomEndpoint()
@@ -107,6 +116,26 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<String>>(),
               nullable: false,
             ),
+            'kind': _is.ParameterDescription(
+              name: 'kind',
+              type: _is.getType<_irrep8uu.PollKind?>(),
+              nullable: true,
+            ),
+            'correctOption': _is.ParameterDescription(
+              name: 'correctOption',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'ratingMin': _is.ParameterDescription(
+              name: 'ratingMin',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'ratingMax': _is.ParameterDescription(
+              name: 'ratingMax',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -119,6 +148,10 @@ class Endpoints extends _is.EndpointDispatch {
                     params['hostToken'],
                     params['question'],
                     params['options'],
+                    kind: params['kind'],
+                    correctOption: params['correctOption'],
+                    ratingMin: params['ratingMin'],
+                    ratingMax: params['ratingMax'],
                   ),
         ),
         'startPoll': _is.MethodConnector(
@@ -223,6 +256,26 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'kind': _is.ParameterDescription(
+              name: 'kind',
+              type: _is.getType<_irrep8uu.PollKind?>(),
+              nullable: true,
+            ),
+            'correctOption': _is.ParameterDescription(
+              name: 'correctOption',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'ratingMin': _is.ParameterDescription(
+              name: 'ratingMin',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'ratingMax': _is.ParameterDescription(
+              name: 'ratingMax',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -236,6 +289,10 @@ class Endpoints extends _is.EndpointDispatch {
                     params['question'],
                     params['options'],
                     durationSeconds: params['durationSeconds'],
+                    kind: params['kind'],
+                    correctOption: params['correctOption'],
+                    ratingMin: params['ratingMin'],
+                    ratingMax: params['ratingMax'],
                   ),
         ),
         'endPoll': _is.MethodConnector(
@@ -402,6 +459,80 @@ class Endpoints extends _is.EndpointDispatch {
                     params['participantToken'],
                     params['pollId'],
                     params['optionId'],
+                  ),
+        ),
+        'submitChoices': _is.MethodConnector(
+          name: 'submitChoices',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'participantToken': _is.ParameterDescription(
+              name: 'participantToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'optionIds': _is.ParameterDescription(
+              name: 'optionIds',
+              type: _is.getType<List<int>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).submitChoices(
+                    session,
+                    params['roomCode'],
+                    params['participantToken'],
+                    params['pollId'],
+                    params['optionIds'],
+                  ),
+        ),
+        'submitText': _is.MethodConnector(
+          name: 'submitText',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'participantToken': _is.ParameterDescription(
+              name: 'participantToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).submitText(
+                    session,
+                    params['roomCode'],
+                    params['participantToken'],
+                    params['pollId'],
+                    params['text'],
                   ),
         ),
         'revealResults': _is.MethodConnector(
@@ -594,6 +725,37 @@ class Endpoints extends _is.EndpointDispatch {
                     params['hostToken'],
                     params['questionId'],
                     params['action'],
+                  ),
+        ),
+      },
+    );
+    connectors['quiz'] = _is.EndpointConnector(
+      name: 'quiz',
+      endpoint: endpoints['quiz']!,
+      methodConnectors: {
+        'getLeaderboard': _is.MethodConnector(
+          name: 'getLeaderboard',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['quiz'] as _iskif4sw.QuizEndpoint).getLeaderboard(
+                    session,
+                    params['roomCode'],
+                    params['token'],
                   ),
         ),
       },

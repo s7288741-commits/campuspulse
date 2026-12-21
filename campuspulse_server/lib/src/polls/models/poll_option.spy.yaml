@@ -9,6 +9,8 @@ fields:
   optionText: String
   ### 0-based position, as entered by the host.
   displayOrder: int
+  ### Quiz only: the right answer. Never sent to a client before reveal.
+  isCorrect: bool, default=false
 indexes:
   poll_option_poll_order_unique_idx:
     fields: pollId, displayOrder

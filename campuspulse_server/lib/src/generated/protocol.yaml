@@ -10,6 +10,8 @@ poll:
   - resumeTimer:
   - startTimer:
   - submitVote:
+  - submitChoices:
+  - submitText:
   - revealResults:
   - getPollResults:
 qa:
@@ -17,6 +19,8 @@ qa:
   - listQuestions:
   - upvoteQuestion:
   - moderateQuestion:
+quiz:
+  - getLeaderboard:
 room:
   - createRoom:
   - previewRoom:

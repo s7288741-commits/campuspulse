@@ -4,3 +4,6 @@ fields:
   optionId: int
   optionText: String
   displayOrder: int
+  ### Quiz only, and only once the poll is revealed: true for the right
+  ### answer. Null otherwise, so the answer cannot leak before the reveal.
+  isCorrect: bool?

@@ -21,10 +21,14 @@ import 'package:campuspulse_server/src/generated/greetings/greeting.dart'
     as _i7yspddz;
 import 'package:campuspulse_server/src/generated/polls/models/poll_info.dart'
     as _iiirsmi1;
+import 'package:campuspulse_server/src/generated/polls/models/poll_kind.dart'
+    as _irrep8uu;
 import 'package:campuspulse_server/src/generated/qa/models/question_action.dart'
     as _it4wn006;
 import 'package:campuspulse_server/src/generated/qa/models/question_info.dart'
     as _id9xo6ft;
+import 'package:campuspulse_server/src/generated/quiz/models/leaderboard.dart'
+    as _igf3td0h;
 import 'package:campuspulse_server/src/generated/realtime/models/room_event.dart'
     as _ivjyplr2;
 import 'package:campuspulse_server/src/generated/results/models/poll_results.dart'
@@ -182,6 +186,8 @@ class TestEndpoints {
 
   late final _QaEndpoint qa;
 
+  late final _QuizEndpoint quiz;
+
   late final _RoomEndpoint room;
 }
 
@@ -201,6 +207,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     qa = _QaEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    quiz = _QuizEndpoint(
       endpoints,
       serializationManager,
     );
@@ -272,8 +282,12 @@ class _PollEndpoint {
     String roomCode,
     String hostToken,
     String question,
-    List<String> options,
-  ) async {
+    List<String> options, {
+    _irrep8uu.PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -290,6 +304,10 @@ class _PollEndpoint {
             'hostToken': hostToken,
             'question': question,
             'options': options,
+            'kind': kind,
+            'correctOption': correctOption,
+            'ratingMin': ratingMin,
+            'ratingMax': ratingMax,
           }),
           serializationManager: _serializationManager,
         );
@@ -391,6 +409,10 @@ class _PollEndpoint {
     String question,
     List<String> options, {
     int? durationSeconds,
+    _irrep8uu.PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -409,6 +431,10 @@ class _PollEndpoint {
             'question': question,
             'options': options,
             'durationSeconds': durationSeconds,
+            'kind': kind,
+            'correctOption': correctOption,
+            'ratingMin': ratingMin,
+            'ratingMax': ratingMax,
           }),
           serializationManager: _serializationManager,
         );
@@ -598,6 +624,84 @@ class _PollEndpoint {
             'participantToken': participantToken,
             'pollId': pollId,
             'optionId': optionId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i3ff4r0j.VoteReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i3ff4r0j.VoteReceipt> submitChoices(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    List<int> optionIds,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'submitChoices',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'submitChoices',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'participantToken': participantToken,
+            'pollId': pollId,
+            'optionIds': optionIds,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i3ff4r0j.VoteReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i3ff4r0j.VoteReceipt> submitText(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String participantToken,
+    int pollId,
+    String text,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'submitText',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'submitText',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'participantToken': participantToken,
+            'pollId': pollId,
+            'text': text,
           }),
           serializationManager: _serializationManager,
         );
@@ -840,6 +944,52 @@ class _QaEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_id9xo6ft.QuestionInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _QuizEndpoint {
+  _QuizEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_igf3td0h.Leaderboard> getLeaderboard(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String token,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'quiz',
+            method: 'getLeaderboard',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'quiz',
+          methodName: 'getLeaderboard',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'token': token,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_igf3td0h.Leaderboard>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

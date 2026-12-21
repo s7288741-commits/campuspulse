@@ -18,16 +18,20 @@ import 'common/models/campuspulse_error_code.dart' as _isxfh98o;
 import 'common/models/campuspulse_exception.dart' as _ixk2ka0r;
 import 'greetings/greeting.dart' as _izw8z7ou;
 import 'polls/models/poll_info.dart' as _idv3xllk;
+import 'polls/models/poll_kind.dart' as _ikv584ju;
 import 'polls/models/poll_option_info.dart' as _ii6w7w6h;
 import 'polls/models/poll_status.dart' as _ib1a8t1s;
 import 'polls/models/poll_timer_info.dart' as _i2vlwxoj;
 import 'qa/models/question_action.dart' as _imyjt3pw;
 import 'qa/models/question_info.dart' as _izsft40v;
 import 'qa/models/question_status.dart' as _ic4ij0aj;
+import 'quiz/models/leaderboard.dart' as _it6cg1d8;
+import 'quiz/models/leaderboard_entry.dart' as _i5nwnvmn;
 import 'realtime/models/room_event.dart' as _ig9ar6jm;
 import 'realtime/models/room_event_type.dart' as _imce465r;
 import 'results/models/option_result.dart' as _inkfvp70;
 import 'results/models/poll_results.dart' as _i1ddx0f0;
+import 'results/models/word_count.dart' as _ie9g8hav;
 import 'rooms/models/join_result.dart' as _irq2lrgj;
 import 'rooms/models/participant_info.dart' as _i5lw23rb;
 import 'rooms/models/room_created.dart' as _ii8cq0yt;
@@ -40,16 +44,20 @@ export 'common/models/campuspulse_error_code.dart';
 export 'common/models/campuspulse_exception.dart';
 export 'greetings/greeting.dart';
 export 'polls/models/poll_info.dart';
+export 'polls/models/poll_kind.dart';
 export 'polls/models/poll_option_info.dart';
 export 'polls/models/poll_status.dart';
 export 'polls/models/poll_timer_info.dart';
 export 'qa/models/question_action.dart';
 export 'qa/models/question_info.dart';
 export 'qa/models/question_status.dart';
+export 'quiz/models/leaderboard.dart';
+export 'quiz/models/leaderboard_entry.dart';
 export 'realtime/models/room_event.dart';
 export 'realtime/models/room_event_type.dart';
 export 'results/models/option_result.dart';
 export 'results/models/poll_results.dart';
+export 'results/models/word_count.dart';
 export 'rooms/models/join_result.dart';
 export 'rooms/models/participant_info.dart';
 export 'rooms/models/room_created.dart';
@@ -77,16 +85,20 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ixk2ka0r.CampusPulseException>,
           _isc.getType<_izw8z7ou.Greeting>,
           _isc.getType<_idv3xllk.PollInfo>,
+          _isc.getType<_ikv584ju.PollKind>,
           _isc.getType<_ii6w7w6h.PollOptionInfo>,
           _isc.getType<_ib1a8t1s.PollStatus>,
           _isc.getType<_i2vlwxoj.PollTimerInfo>,
           _isc.getType<_imyjt3pw.QuestionAction>,
           _isc.getType<_izsft40v.QuestionInfo>,
           _isc.getType<_ic4ij0aj.QuestionStatus>,
+          _isc.getType<_it6cg1d8.Leaderboard>,
+          _isc.getType<_i5nwnvmn.LeaderboardEntry>,
           _isc.getType<_ig9ar6jm.RoomEvent>,
           _isc.getType<_imce465r.RoomEventType>,
           _isc.getType<_inkfvp70.OptionResult>,
           _isc.getType<_i1ddx0f0.PollResults>,
+          _isc.getType<_ie9g8hav.WordCount>,
           _isc.getType<_irq2lrgj.JoinResult>,
           _isc.getType<_i5lw23rb.ParticipantInfo>,
           _isc.getType<_ii8cq0yt.RoomCreated>,
@@ -99,16 +111,20 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ixk2ka0r.CampusPulseException?>,
           _isc.getType<_izw8z7ou.Greeting?>,
           _isc.getType<_idv3xllk.PollInfo?>,
+          _isc.getType<_ikv584ju.PollKind?>,
           _isc.getType<_ii6w7w6h.PollOptionInfo?>,
           _isc.getType<_ib1a8t1s.PollStatus?>,
           _isc.getType<_i2vlwxoj.PollTimerInfo?>,
           _isc.getType<_imyjt3pw.QuestionAction?>,
           _isc.getType<_izsft40v.QuestionInfo?>,
           _isc.getType<_ic4ij0aj.QuestionStatus?>,
+          _isc.getType<_it6cg1d8.Leaderboard?>,
+          _isc.getType<_i5nwnvmn.LeaderboardEntry?>,
           _isc.getType<_ig9ar6jm.RoomEvent?>,
           _isc.getType<_imce465r.RoomEventType?>,
           _isc.getType<_inkfvp70.OptionResult?>,
           _isc.getType<_i1ddx0f0.PollResults?>,
+          _isc.getType<_ie9g8hav.WordCount?>,
           _isc.getType<_irq2lrgj.JoinResult?>,
           _isc.getType<_i5lw23rb.ParticipantInfo?>,
           _isc.getType<_ii8cq0yt.RoomCreated?>,
@@ -118,12 +134,18 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iylsx59v.ViewerRole?>,
           _isc.getType<_i6vc5j5w.VoteReceipt?>,
           _isc.getType<List<_ii6w7w6h.PollOptionInfo>>,
+          _isc.getType<List<_i5nwnvmn.LeaderboardEntry>>,
           _isc.getType<List<_inkfvp70.OptionResult>>,
+          _isc.getType<List<_ie9g8hav.WordCount>>,
+          _isc.getType<List<_ie9g8hav.WordCount>?>,
           _isc.getType<List<_i5lw23rb.ParticipantInfo>>,
           _isc.getType<List<_idv3xllk.PollInfo>>,
           _isc.getType<List<_idv3xllk.PollInfo>?>,
+          _isc.getType<List<int>>,
+          _isc.getType<List<int>?>,
           _isc.getType<List<_izsft40v.QuestionInfo>>,
           _isc.getType<List<String>>,
+          _isc.getType<List<int>>,
           _isc.getType<List<_ihqgtx5l.QuestionInfo>>,
         ],
         modules: const [],
@@ -132,16 +154,20 @@ class Protocol extends _isc.SerializationManager
           'CampusPulseException',
           'Greeting',
           'PollInfo',
+          'PollKind',
           'PollOptionInfo',
           'PollStatus',
           'PollTimerInfo',
           'QuestionAction',
           'QuestionInfo',
           'QuestionStatus',
+          'Leaderboard',
+          'LeaderboardEntry',
           'RoomEvent',
           'RoomEventType',
           'OptionResult',
           'PollResults',
+          'WordCount',
           'JoinResult',
           'ParticipantInfo',
           'RoomCreated',
@@ -189,6 +215,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _idv3xllk.PollInfo) {
       return _idv3xllk.PollInfo.fromJson(data) as T;
     }
+    if (t == _ikv584ju.PollKind) {
+      return _ikv584ju.PollKind.fromJson(data) as T;
+    }
     if (t == _ii6w7w6h.PollOptionInfo) {
       return _ii6w7w6h.PollOptionInfo.fromJson(data) as T;
     }
@@ -207,6 +236,12 @@ class Protocol extends _isc.SerializationManager
     if (t == _ic4ij0aj.QuestionStatus) {
       return _ic4ij0aj.QuestionStatus.fromJson(data) as T;
     }
+    if (t == _it6cg1d8.Leaderboard) {
+      return _it6cg1d8.Leaderboard.fromJson(data) as T;
+    }
+    if (t == _i5nwnvmn.LeaderboardEntry) {
+      return _i5nwnvmn.LeaderboardEntry.fromJson(data) as T;
+    }
     if (t == _ig9ar6jm.RoomEvent) {
       return _ig9ar6jm.RoomEvent.fromJson(data) as T;
     }
@@ -218,6 +253,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i1ddx0f0.PollResults) {
       return _i1ddx0f0.PollResults.fromJson(data) as T;
+    }
+    if (t == _ie9g8hav.WordCount) {
+      return _ie9g8hav.WordCount.fromJson(data) as T;
     }
     if (t == _irq2lrgj.JoinResult) {
       return _irq2lrgj.JoinResult.fromJson(data) as T;
@@ -261,6 +299,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_idv3xllk.PollInfo?>()) {
       return (data != null ? _idv3xllk.PollInfo.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_ikv584ju.PollKind?>()) {
+      return (data != null ? _ikv584ju.PollKind.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_ii6w7w6h.PollOptionInfo?>()) {
       return (data != null ? _ii6w7w6h.PollOptionInfo.fromJson(data) : null)
           as T;
@@ -283,6 +324,13 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _ic4ij0aj.QuestionStatus.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_it6cg1d8.Leaderboard?>()) {
+      return (data != null ? _it6cg1d8.Leaderboard.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i5nwnvmn.LeaderboardEntry?>()) {
+      return (data != null ? _i5nwnvmn.LeaderboardEntry.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_ig9ar6jm.RoomEvent?>()) {
       return (data != null ? _ig9ar6jm.RoomEvent.fromJson(data) : null) as T;
     }
@@ -295,6 +343,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_i1ddx0f0.PollResults?>()) {
       return (data != null ? _i1ddx0f0.PollResults.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ie9g8hav.WordCount?>()) {
+      return (data != null ? _ie9g8hav.WordCount.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_irq2lrgj.JoinResult?>()) {
       return (data != null ? _irq2lrgj.JoinResult.fromJson(data) : null) as T;
@@ -327,10 +378,30 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i5nwnvmn.LeaderboardEntry>) {
+      return (data as List)
+              .map((e) => deserialize<_i5nwnvmn.LeaderboardEntry>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_inkfvp70.OptionResult>) {
       return (data as List)
               .map((e) => deserialize<_inkfvp70.OptionResult>(e))
               .toList()
+          as T;
+    }
+    if (t == List<_ie9g8hav.WordCount>) {
+      return (data as List)
+              .map((e) => deserialize<_ie9g8hav.WordCount>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_ie9g8hav.WordCount>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ie9g8hav.WordCount>(e))
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_i5lw23rb.ParticipantInfo>) {
@@ -353,6 +424,15 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
+    }
+    if (t == _isc.getType<List<int>?>()) {
+      return (data != null
+              ? (data as List).map((e) => deserialize<int>(e)).toList()
+              : null)
+          as T;
+    }
     if (t == List<_izsft40v.QuestionInfo>) {
       return (data as List)
               .map((e) => deserialize<_izsft40v.QuestionInfo>(e))
@@ -361,6 +441,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
     if (t == List<_ihqgtx5l.QuestionInfo>) {
       return (data as List)
@@ -377,16 +460,20 @@ class Protocol extends _isc.SerializationManager
       _ixk2ka0r.CampusPulseException => 'CampusPulseException',
       _izw8z7ou.Greeting => 'Greeting',
       _idv3xllk.PollInfo => 'PollInfo',
+      _ikv584ju.PollKind => 'PollKind',
       _ii6w7w6h.PollOptionInfo => 'PollOptionInfo',
       _ib1a8t1s.PollStatus => 'PollStatus',
       _i2vlwxoj.PollTimerInfo => 'PollTimerInfo',
       _imyjt3pw.QuestionAction => 'QuestionAction',
       _izsft40v.QuestionInfo => 'QuestionInfo',
       _ic4ij0aj.QuestionStatus => 'QuestionStatus',
+      _it6cg1d8.Leaderboard => 'Leaderboard',
+      _i5nwnvmn.LeaderboardEntry => 'LeaderboardEntry',
       _ig9ar6jm.RoomEvent => 'RoomEvent',
       _imce465r.RoomEventType => 'RoomEventType',
       _inkfvp70.OptionResult => 'OptionResult',
       _i1ddx0f0.PollResults => 'PollResults',
+      _ie9g8hav.WordCount => 'WordCount',
       _irq2lrgj.JoinResult => 'JoinResult',
       _i5lw23rb.ParticipantInfo => 'ParticipantInfo',
       _ii8cq0yt.RoomCreated => 'RoomCreated',
@@ -417,6 +504,8 @@ class Protocol extends _isc.SerializationManager
         return 'Greeting';
       case _idv3xllk.PollInfo():
         return 'PollInfo';
+      case _ikv584ju.PollKind():
+        return 'PollKind';
       case _ii6w7w6h.PollOptionInfo():
         return 'PollOptionInfo';
       case _ib1a8t1s.PollStatus():
@@ -429,6 +518,10 @@ class Protocol extends _isc.SerializationManager
         return 'QuestionInfo';
       case _ic4ij0aj.QuestionStatus():
         return 'QuestionStatus';
+      case _it6cg1d8.Leaderboard():
+        return 'Leaderboard';
+      case _i5nwnvmn.LeaderboardEntry():
+        return 'LeaderboardEntry';
       case _ig9ar6jm.RoomEvent():
         return 'RoomEvent';
       case _imce465r.RoomEventType():
@@ -437,6 +530,8 @@ class Protocol extends _isc.SerializationManager
         return 'OptionResult';
       case _i1ddx0f0.PollResults():
         return 'PollResults';
+      case _ie9g8hav.WordCount():
+        return 'WordCount';
       case _irq2lrgj.JoinResult():
         return 'JoinResult';
       case _i5lw23rb.ParticipantInfo():
@@ -475,6 +570,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'PollInfo') {
       return deserialize<_idv3xllk.PollInfo>(data['data']);
     }
+    if (dataClassName == 'PollKind') {
+      return deserialize<_ikv584ju.PollKind>(data['data']);
+    }
     if (dataClassName == 'PollOptionInfo') {
       return deserialize<_ii6w7w6h.PollOptionInfo>(data['data']);
     }
@@ -493,6 +591,12 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'QuestionStatus') {
       return deserialize<_ic4ij0aj.QuestionStatus>(data['data']);
     }
+    if (dataClassName == 'Leaderboard') {
+      return deserialize<_it6cg1d8.Leaderboard>(data['data']);
+    }
+    if (dataClassName == 'LeaderboardEntry') {
+      return deserialize<_i5nwnvmn.LeaderboardEntry>(data['data']);
+    }
     if (dataClassName == 'RoomEvent') {
       return deserialize<_ig9ar6jm.RoomEvent>(data['data']);
     }
@@ -504,6 +608,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'PollResults') {
       return deserialize<_i1ddx0f0.PollResults>(data['data']);
+    }
+    if (dataClassName == 'WordCount') {
+      return deserialize<_ie9g8hav.WordCount>(data['data']);
     }
     if (dataClassName == 'JoinResult') {
       return deserialize<_irq2lrgj.JoinResult>(data['data']);

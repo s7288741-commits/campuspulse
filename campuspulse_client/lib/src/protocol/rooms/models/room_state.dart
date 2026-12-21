@@ -34,9 +34,12 @@ abstract class RoomState
     this.polls,
     this.currentPollTotalVotes,
     this.viewerVoteOptionId,
+    bool? viewerAnswered,
+    this.viewerVoteOptionIds,
+    this.viewerVoteText,
     this.currentPollResults,
     required this.questions,
-  });
+  }) : viewerAnswered = viewerAnswered ?? false;
 
   factory RoomState({
     required _i3q8bv8x.RoomInfo room,
@@ -47,6 +50,9 @@ abstract class RoomState
     List<_i396hcqo.PollInfo>? polls,
     int? currentPollTotalVotes,
     int? viewerVoteOptionId,
+    bool? viewerAnswered,
+    List<int>? viewerVoteOptionIds,
+    String? viewerVoteText,
     _iac4hfcn.PollResults? currentPollResults,
     required List<_iib9vace.QuestionInfo> questions,
   }) = _RoomStateImpl;
@@ -76,6 +82,17 @@ abstract class RoomState
             ),
       currentPollTotalVotes: jsonSerialization['currentPollTotalVotes'] as int?,
       viewerVoteOptionId: jsonSerialization['viewerVoteOptionId'] as int?,
+      viewerAnswered: jsonSerialization['viewerAnswered'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(
+              jsonSerialization['viewerAnswered'],
+            ),
+      viewerVoteOptionIds: jsonSerialization['viewerVoteOptionIds'] == null
+          ? null
+          : _ios9a6x4.Protocol().deserialize<List<int>>(
+              jsonSerialization['viewerVoteOptionIds'],
+            ),
+      viewerVoteText: jsonSerialization['viewerVoteText'] as String?,
       currentPollResults: jsonSerialization['currentPollResults'] == null
           ? null
           : _ios9a6x4.Protocol().deserialize<_iac4hfcn.PollResults>(
@@ -114,6 +131,15 @@ abstract class RoomState
   /// voted, or if the caller is the host.
   int? viewerVoteOptionId;
 
+  /// True once the caller has answered currentPoll (any kind of poll).
+  bool viewerAnswered;
+
+  /// multiChoice: the options the caller picked in currentPoll.
+  List<int>? viewerVoteOptionIds;
+
+  /// wordCloud: the caller's answer in currentPoll, as stored.
+  String? viewerVoteText;
+
   /// Results of currentPoll. Participants: only once it is revealed.
   /// Host: always (live counts while voting). Null when there is no poll.
   _iac4hfcn.PollResults? currentPollResults;
@@ -135,6 +161,9 @@ abstract class RoomState
         const _isc.$UndefinedList<_i396hcqo.PollInfo>(),
     int? currentPollTotalVotes,
     int? viewerVoteOptionId,
+    bool? viewerAnswered,
+    List<int>? viewerVoteOptionIds = const _isc.$UndefinedList<int>(),
+    String? viewerVoteText,
     _iac4hfcn.PollResults? currentPollResults =
         const _UndefinedRoomState$currentPollResults(),
     List<_iib9vace.QuestionInfo>? questions,
@@ -153,6 +182,10 @@ abstract class RoomState
       if (currentPollTotalVotes != null)
         'currentPollTotalVotes': currentPollTotalVotes,
       if (viewerVoteOptionId != null) 'viewerVoteOptionId': viewerVoteOptionId,
+      'viewerAnswered': viewerAnswered,
+      if (viewerVoteOptionIds != null)
+        'viewerVoteOptionIds': viewerVoteOptionIds?.toJson(),
+      if (viewerVoteText != null) 'viewerVoteText': viewerVoteText,
       if (currentPollResults != null)
         'currentPollResults': currentPollResults?.toJson(),
       'questions': questions.toJson(valueToJson: (v) => v.toJson()),
@@ -176,6 +209,10 @@ abstract class RoomState
       if (currentPollTotalVotes != null)
         'currentPollTotalVotes': currentPollTotalVotes,
       if (viewerVoteOptionId != null) 'viewerVoteOptionId': viewerVoteOptionId,
+      'viewerAnswered': viewerAnswered,
+      if (viewerVoteOptionIds != null)
+        'viewerVoteOptionIds': viewerVoteOptionIds?.toJson(),
+      if (viewerVoteText != null) 'viewerVoteText': viewerVoteText,
       if (currentPollResults != null)
         'currentPollResults': currentPollResults?.toJsonForProtocol(),
       'questions': questions.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -210,6 +247,9 @@ class _RoomStateImpl extends RoomState {
     List<_i396hcqo.PollInfo>? polls,
     int? currentPollTotalVotes,
     int? viewerVoteOptionId,
+    bool? viewerAnswered,
+    List<int>? viewerVoteOptionIds,
+    String? viewerVoteText,
     _iac4hfcn.PollResults? currentPollResults,
     required List<_iib9vace.QuestionInfo> questions,
   }) : super._(
@@ -221,6 +261,9 @@ class _RoomStateImpl extends RoomState {
          polls: polls,
          currentPollTotalVotes: currentPollTotalVotes,
          viewerVoteOptionId: viewerVoteOptionId,
+         viewerAnswered: viewerAnswered,
+         viewerVoteOptionIds: viewerVoteOptionIds,
+         viewerVoteText: viewerVoteText,
          currentPollResults: currentPollResults,
          questions: questions,
        );
@@ -239,6 +282,9 @@ class _RoomStateImpl extends RoomState {
         const _isc.$UndefinedList<_i396hcqo.PollInfo>(),
     Object? currentPollTotalVotes = _Undefined,
     Object? viewerVoteOptionId = _Undefined,
+    bool? viewerAnswered,
+    List<int>? viewerVoteOptionIds = const _isc.$UndefinedList<int>(),
+    Object? viewerVoteText = _Undefined,
     _iac4hfcn.PollResults? currentPollResults =
         const _UndefinedRoomState$currentPollResults(),
     List<_iib9vace.QuestionInfo>? questions,
@@ -263,6 +309,13 @@ class _RoomStateImpl extends RoomState {
       viewerVoteOptionId: viewerVoteOptionId is int?
           ? viewerVoteOptionId
           : this.viewerVoteOptionId,
+      viewerAnswered: viewerAnswered ?? this.viewerAnswered,
+      viewerVoteOptionIds: viewerVoteOptionIds is _isc.UndefinedSentinel
+          ? this.viewerVoteOptionIds?.map((e0) => e0).toList()
+          : viewerVoteOptionIds,
+      viewerVoteText: viewerVoteText is String?
+          ? viewerVoteText
+          : this.viewerVoteText,
       currentPollResults: currentPollResults is _isc.UndefinedSentinel
           ? this.currentPollResults?.copyWith()
           : currentPollResults,

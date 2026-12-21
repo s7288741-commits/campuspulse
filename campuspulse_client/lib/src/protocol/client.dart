@@ -15,10 +15,14 @@ import 'package:campuspulse_client/src/protocol/greetings/greeting.dart'
     as _ibpc0vme;
 import 'package:campuspulse_client/src/protocol/polls/models/poll_info.dart'
     as _ie79a0zp;
+import 'package:campuspulse_client/src/protocol/polls/models/poll_kind.dart'
+    as _i93neq5h;
 import 'package:campuspulse_client/src/protocol/qa/models/question_action.dart'
     as _ia5q8vnn;
 import 'package:campuspulse_client/src/protocol/qa/models/question_info.dart'
     as _ihqgtx5l;
+import 'package:campuspulse_client/src/protocol/quiz/models/leaderboard.dart'
+    as _i6g1qpee;
 import 'package:campuspulse_client/src/protocol/realtime/models/room_event.dart'
     as _ifzntme6;
 import 'package:campuspulse_client/src/protocol/results/models/poll_results.dart'
@@ -65,8 +69,15 @@ class EndpointPoll extends _isc.EndpointRef {
 
   /// Host creates a poll (status `draft`, invisible to participants).
   ///
-  /// Input: question 1-200 characters; 2-6 options, each 1-80 characters,
-  /// no duplicates (ignoring case). Options keep the given order.
+  /// Input: question 1-200 characters. [kind] (default `choice`) decides
+  /// the rest:
+  /// - `choice`, `multiChoice`: 2-6 options, each 1-80 characters, no
+  ///   duplicates (ignoring case). Options keep the given order.
+  /// - `quiz`: the same options, and [correctOption], the index of the right
+  ///   one. It stays on the server until the poll is revealed.
+  /// - `rating`: no options; a scale from [ratingMin] (default 1) to
+  ///   [ratingMax] (default 5), within 0-10. The server writes the options.
+  /// - `wordCloud`: no options; people answer with a short text.
   ///
   /// Errors: `invalidInput`, `roomNotFound`, `roomEnded`,
   /// `unauthorized` (bad token), `forbidden` (participant token).
@@ -74,8 +85,12 @@ class EndpointPoll extends _isc.EndpointRef {
     String roomCode,
     String hostToken,
     String question,
-    List<String> options,
-  ) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    List<String> options, {
+    _i93neq5h.PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
+  }) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
     'poll',
     'createPoll',
     {
@@ -83,6 +98,10 @@ class EndpointPoll extends _isc.EndpointRef {
       'hostToken': hostToken,
       'question': question,
       'options': options,
+      'kind': kind,
+      'correctOption': correctOption,
+      'ratingMin': ratingMin,
+      'ratingMax': ratingMax,
     },
   );
 
@@ -147,6 +166,10 @@ class EndpointPoll extends _isc.EndpointRef {
     String question,
     List<String> options, {
     int? durationSeconds,
+    _i93neq5h.PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
   }) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
     'poll',
     'launchPoll',
@@ -156,6 +179,10 @@ class EndpointPoll extends _isc.EndpointRef {
       'question': question,
       'options': options,
       'durationSeconds': durationSeconds,
+      'kind': kind,
+      'correctOption': correctOption,
+      'ratingMin': ratingMin,
+      'ratingMax': ratingMax,
     },
   );
 
@@ -235,7 +262,8 @@ class EndpointPoll extends _isc.EndpointRef {
     },
   );
 
-  /// Participant casts their single vote in an active poll.
+  /// Participant casts their single vote in an active choice, rating or
+  /// quiz poll (a quiz answer is not told whether it is right).
   ///
   /// Returns a [VoteReceipt] with the total number of votes only (per-option
   /// counts stay hidden until the host reveals results).
@@ -258,6 +286,50 @@ class EndpointPoll extends _isc.EndpointRef {
       'participantToken': participantToken,
       'pollId': pollId,
       'optionId': optionId,
+    },
+  );
+
+  /// Participant answers a multiChoice poll with one or more options. Same
+  /// rules as [submitVote]: one answer per person, which cannot be changed.
+  ///
+  /// Errors: as [submitVote], and `invalidInput` (no option, an option
+  /// twice, or not a multiChoice poll).
+  _ida.Future<_iy9kuwdm.VoteReceipt> submitChoices(
+    String roomCode,
+    String participantToken,
+    int pollId,
+    List<int> optionIds,
+  ) => caller.callServerEndpoint<_iy9kuwdm.VoteReceipt>(
+    'poll',
+    'submitChoices',
+    {
+      'roomCode': roomCode,
+      'participantToken': participantToken,
+      'pollId': pollId,
+      'optionIds': optionIds,
+    },
+  );
+
+  /// Participant answers a wordCloud poll with a short text: at most 3
+  /// words and 30 characters. It is stored normalised (lower case, single
+  /// spaces, no punctuation at either end), so "Pizza!" and "pizza" count
+  /// as the same answer.
+  ///
+  /// Errors: as [submitVote], and `invalidInput` (empty, too long, or not a
+  /// wordCloud poll).
+  _ida.Future<_iy9kuwdm.VoteReceipt> submitText(
+    String roomCode,
+    String participantToken,
+    int pollId,
+    String text,
+  ) => caller.callServerEndpoint<_iy9kuwdm.VoteReceipt>(
+    'poll',
+    'submitText',
+    {
+      'roomCode': roomCode,
+      'participantToken': participantToken,
+      'pollId': pollId,
+      'text': text,
     },
   );
 
@@ -388,6 +460,32 @@ class EndpointQa extends _isc.EndpointRef {
       'hostToken': hostToken,
       'questionId': questionId,
       'action': action,
+    },
+  );
+}
+
+/// Quiz scores. Called from Flutter as `client.quiz.<method>(...)`.
+/// {@category Endpoint}
+class EndpointQuiz extends _isc.EndpointRef {
+  EndpointQuiz(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'quiz';
+
+  /// The room's quiz leaderboard: points from revealed quiz polls (1 per
+  /// right answer), best first; equal points share a rank. Host or any
+  /// participant of the room.
+  ///
+  /// Errors: `roomNotFound`, `unauthorized`.
+  _ida.Future<_i6g1qpee.Leaderboard> getLeaderboard(
+    String roomCode,
+    String token,
+  ) => caller.callServerEndpoint<_i6g1qpee.Leaderboard>(
+    'quiz',
+    'getLeaderboard',
+    {
+      'roomCode': roomCode,
+      'token': token,
     },
   );
 }
@@ -585,6 +683,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointQa qa = EndpointQa(this);
 
+  late final EndpointQuiz quiz = EndpointQuiz(this);
+
   late final EndpointRoom room = EndpointRoom(this);
 
   @override
@@ -592,6 +692,7 @@ class Client extends _isc.ServerpodClientShared {
     'greeting': greeting,
     'poll': poll,
     'qa': qa,
+    'quiz': quiz,
     'room': room,
   };
 

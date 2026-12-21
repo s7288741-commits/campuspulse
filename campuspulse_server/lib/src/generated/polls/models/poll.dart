@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../../polls/models/poll_kind.dart' as _ijpvpx87;
 import '../../polls/models/poll_status.dart' as _igde4y22;
 
 /// A poll in a room. Database row (serverOnly); clients receive [PollInfo].
@@ -20,6 +21,7 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.id,
     required this.roomId,
     required this.question,
+    _ijpvpx87.PollKind? kind,
     required this.status,
     required this.createdAt,
     this.startedAt,
@@ -29,12 +31,14 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.timerDurationMs,
     this.timerEndsAt,
     this.timerPausedRemainingMs,
-  }) : eligibleCount = eligibleCount ?? 0;
+  }) : kind = kind ?? _ijpvpx87.PollKind.choice,
+       eligibleCount = eligibleCount ?? 0;
 
   factory Poll({
     int? id,
     required int roomId,
     required String question,
+    _ijpvpx87.PollKind? kind,
     required _igde4y22.PollStatus status,
     required DateTime createdAt,
     DateTime? startedAt,
@@ -51,6 +55,9 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
       id: jsonSerialization['id'] as int?,
       roomId: jsonSerialization['roomId'] as int,
       question: jsonSerialization['question'] as String,
+      kind: jsonSerialization['kind'] == null
+          ? null
+          : _ijpvpx87.PollKind.fromJson((jsonSerialization['kind'] as String)),
       status: _igde4y22.PollStatus.fromJson(
         (jsonSerialization['status'] as String),
       ),
@@ -90,6 +97,9 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   String question;
 
+  /// What the poll asks for. Polls created before kinds existed are choice.
+  _ijpvpx87.PollKind kind;
+
   _igde4y22.PollStatus status;
 
   DateTime createdAt;
@@ -122,6 +132,7 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? id,
     int? roomId,
     String? question,
+    _ijpvpx87.PollKind? kind,
     _igde4y22.PollStatus? status,
     DateTime? createdAt,
     DateTime? startedAt = const _is.$UndefinedDateTime(),
@@ -139,6 +150,7 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (id != null) 'id': id,
       'roomId': roomId,
       'question': question,
+      'kind': kind.toJson(),
       'status': status.toJson(),
       'createdAt': createdAt.toJson(),
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
@@ -192,6 +204,7 @@ class _PollImpl extends Poll {
     int? id,
     required int roomId,
     required String question,
+    _ijpvpx87.PollKind? kind,
     required _igde4y22.PollStatus status,
     required DateTime createdAt,
     DateTime? startedAt,
@@ -205,6 +218,7 @@ class _PollImpl extends Poll {
          id: id,
          roomId: roomId,
          question: question,
+         kind: kind,
          status: status,
          createdAt: createdAt,
          startedAt: startedAt,
@@ -224,6 +238,7 @@ class _PollImpl extends Poll {
     Object? id = _Undefined,
     int? roomId,
     String? question,
+    _ijpvpx87.PollKind? kind,
     _igde4y22.PollStatus? status,
     DateTime? createdAt,
     DateTime? startedAt = const _is.$UndefinedDateTime(),
@@ -238,6 +253,7 @@ class _PollImpl extends Poll {
       id: id is int? ? id : this.id,
       roomId: roomId ?? this.roomId,
       question: question ?? this.question,
+      kind: kind ?? this.kind,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       startedAt: startedAt is _is.UndefinedSentinel
@@ -271,6 +287,13 @@ class PollUpdateTable extends _is.UpdateTable<PollTable> {
 
   _is.ColumnValue<String, String> question(String value) => _is.ColumnValue(
     table.question,
+    value,
+  );
+
+  _is.ColumnValue<_ijpvpx87.PollKind, _ijpvpx87.PollKind> kind(
+    _ijpvpx87.PollKind value,
+  ) => _is.ColumnValue(
+    table.kind,
     value,
   );
 
@@ -339,6 +362,12 @@ class PollTable extends _is.Table<int?> {
       'question',
       this,
     );
+    kind = _is.ColumnEnum(
+      'kind',
+      this,
+      _is.EnumSerialization.byName,
+      hasDefault: true,
+    );
     status = _is.ColumnEnum(
       'status',
       this,
@@ -386,6 +415,9 @@ class PollTable extends _is.Table<int?> {
 
   late final _is.ColumnString question;
 
+  /// What the poll asks for. Polls created before kinds existed are choice.
+  late final _is.ColumnEnum<_ijpvpx87.PollKind> kind;
+
   late final _is.ColumnEnum<_igde4y22.PollStatus> status;
 
   late final _is.ColumnDateTime createdAt;
@@ -413,6 +445,7 @@ class PollTable extends _is.Table<int?> {
     id,
     roomId,
     question,
+    kind,
     status,
     createdAt,
     startedAt,
