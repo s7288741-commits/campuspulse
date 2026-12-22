@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:io';
 
 import 'package:serverpod/serverpod.dart';
 
@@ -87,14 +88,8 @@ abstract final class RateLimit {
   /// (internal calls and the test harness), which skip address limits.
   ///
   /// Behind a reverse proxy (Serverpod Cloud) the socket address is the
-  /// proxy's, so the address the proxy appended last to X-Forwarded-For is
-  /// used: earlier entries are written by the client and can be forged.
+  /// proxy's; see [clientAddress] for how the caller is found instead.
   static String? Function(Session session) addressOf = _address;
-
-  /// How many trusted proxies in front of the server each append one
-  /// entry to X-Forwarded-For. The client's address is the entry that many
-  /// places from the end; anything before it was written by the client.
-  static int proxyHops = 1;
 
   static int _logged = 0;
 
@@ -102,20 +97,70 @@ abstract final class RateLimit {
     final request = session.request;
     if (request == null) return null;
     final header = request.headers['x-forwarded-for'];
+    final socket = request.connectionInfo.remote.address.toString();
     final entries = [
       for (final line in header ?? const <String>[])
         for (final part in line.split(','))
           if (part.trim().isNotEmpty) part.trim(),
     ];
-    if (_logged < 3) {
-      // Shape only, never an address: confirms [proxyHops] on a new host.
+    if (_logged < 5) {
+      // The header's shape only, never an address: confirms on a new host
+      // which entries its proxies add.
       _logged++;
-      session.log('X-Forwarded-For has ${entries.length} entries');
+      stdout.writeln(
+        'rate-limit address: X-Forwarded-For '
+        '[${entries.map(addressKind).join(', ')}], '
+        'socket ${addressKind(socket)}',
+      );
     }
-    if (proxyHops > 0 && entries.length >= proxyHops) {
-      return entries[entries.length - proxyHops];
+    return clientAddress(entries, socket);
+  }
+
+  /// The caller, from the X-Forwarded-For [entries] and the [socket]
+  /// address. Each proxy appends the address it received from, so the list
+  /// is read from the right, past this server's own proxies (private
+  /// networks and Google's load balancers, which Serverpod Cloud runs on).
+  /// The first other address is the caller. Entries further left were
+  /// written by the caller and are never trusted. With no proxy in front,
+  /// the socket address is the caller.
+  static String clientAddress(List<String> entries, String socket) {
+    if (addressKind(socket) == 'public') return socket;
+    for (final e in entries.reversed) {
+      if (addressKind(e) == 'public') return e;
     }
-    return request.connectionInfo.remote.address.toString();
+    // Only proxy addresses seen (e.g. a local reverse proxy in tests).
+    return entries.isNotEmpty ? entries.first : socket;
+  }
+
+  /// 'private' (loopback, private, link-local, unique-local), 'google-lb'
+  /// (Google front ends: 35.191.0.0/16, 130.211.0.0/22), 'public', or
+  /// 'invalid'.
+  static String addressKind(String text) {
+    final ip = InternetAddress.tryParse(text.trim());
+    if (ip == null) return 'invalid';
+    if (ip.isLoopback || ip.isLinkLocal) return 'private';
+    final b = ip.rawAddress;
+    if (ip.type == InternetAddressType.IPv4) {
+      if (b[0] == 10 ||
+          (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+          (b[0] == 192 && b[1] == 168) ||
+          (b[0] == 100 && b[1] >= 64 && b[1] <= 127) ||
+          b[0] == 0) {
+        return 'private';
+      }
+      if ((b[0] == 35 && b[1] == 191) ||
+          (b[0] == 130 && b[1] == 211 && b[2] < 4)) {
+        return 'google-lb';
+      }
+      return 'public';
+    }
+    // IPv6: unique-local fc00::/7; IPv4-mapped addresses judged as IPv4.
+    if ((b[0] & 0xfe) == 0xfc) return 'private';
+    final mapped =
+        b.sublist(0, 10).every((x) => x == 0) && b[10] == 0xff && b[11] == 0xff;
+    if (mapped) return addressKind(b.sublist(12).join('.'));
+    if (b.every((x) => x == 0)) return 'private';
+    return 'public';
   }
 
   /// Limits a call keyed by the caller's network address.

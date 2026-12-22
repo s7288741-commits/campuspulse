@@ -1,0 +1,29 @@
+# Manual, read-only: prints the shape of X-Forwarded-For as the deployed
+# server sees it ("public", "private", "google-lb"), to confirm the rate
+# limiter reads the caller's address correctly behind Serverpod Cloud's
+# proxies. The grep keeps only lowercase words, so no address can be
+# printed even if a log line held one.
+name: Cloud address shape
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+      - name: Install the Serverpod Cloud CLI
+        run: dart pub global activate serverpod_cloud_cli
+      - name: Shape lines from the last 3 hours
+        env:
+          SERVERPOD_CLOUD_TOKEN: ${{secrets.SERVERPOD_CLOUD_TOKEN}}
+        run: |
+          scloud --no-analytics --non-interactive log 3h --project campuspulse-live --limit 5000 --raw \
+            | grep -oE 'rate-limit address: X-Forwarded-For \[[a-z, -]*\], socket [a-z-]+' \
+            | sort | uniq -c || echo "no shape lines found"

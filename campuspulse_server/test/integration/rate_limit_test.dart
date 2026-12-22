@@ -79,6 +79,54 @@ void main() {
     });
   });
 
+  group('caller address behind proxies', () {
+    String who(String header, String socket) => RateLimit.clientAddress(
+      [
+        for (final p in header.split(','))
+          if (p.trim().isNotEmpty) p.trim(),
+      ],
+      socket,
+    );
+
+    test('no proxy: the socket address, whatever the header claims', () {
+      expect(who('1.2.3.4', '203.0.113.7'), '203.0.113.7');
+      expect(who('', '203.0.113.7'), '203.0.113.7');
+    });
+
+    test('one proxy that appends the caller', () {
+      expect(who('203.0.113.7', '10.0.0.5'), '203.0.113.7');
+    });
+
+    test('caller, then a Google load balancer, then a private hop', () {
+      expect(who('203.0.113.7, 35.191.12.4', '169.254.1.1'), '203.0.113.7');
+      expect(who('203.0.113.7, 130.211.2.9', '10.0.0.5'), '203.0.113.7');
+    });
+
+    test('forged entries on the left are never used', () {
+      expect(
+        who('9.9.9.9, 8.8.8.8, 203.0.113.7, 35.191.0.1', '10.0.0.5'),
+        '203.0.113.7',
+      );
+      // Forging a private or load-balancer address on the left changes
+      // nothing either: the proxy's own entry is to its right.
+      expect(who('10.1.1.1, 203.0.113.7', '10.0.0.5'), '203.0.113.7');
+    });
+
+    test('address kinds', () {
+      expect(RateLimit.addressKind('127.0.0.1'), 'private');
+      expect(RateLimit.addressKind('172.20.1.1'), 'private');
+      expect(RateLimit.addressKind('172.32.1.1'), 'public');
+      expect(RateLimit.addressKind('100.64.0.1'), 'private');
+      expect(RateLimit.addressKind('130.211.3.255'), 'google-lb');
+      expect(RateLimit.addressKind('130.211.4.0'), 'public');
+      expect(RateLimit.addressKind('::1'), 'private');
+      expect(RateLimit.addressKind('fd00::1'), 'private');
+      expect(RateLimit.addressKind('::ffff:10.0.0.1'), 'private');
+      expect(RateLimit.addressKind('2001:db8::1'), 'public');
+      expect(RateLimit.addressKind('not an address'), 'invalid');
+    });
+  });
+
   withServerpod('rate limits on the endpoints', (sessionBuilder, endpoints) {
     final room = endpoints.room;
     final poll = endpoints.poll;
