@@ -1,0 +1,34 @@
+# Manual: proves the deployed rate limit on room creation (10 per
+# address per 10 minutes) from one runner, with and without a forged
+# X-Forwarded-For. Creates up to 12 small rooms named "Rate check".
+name: Cloud rate-limit check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create rooms until refused
+        run: |
+          api=https://campuspulse-live.api.serverpod.space/room
+          created=0; refused_at=0
+          for i in $(seq 1 12); do
+            if [ $i -le 6 ]; then fwd=(); else fwd=(-H "x-forwarded-for: 198.51.100.$i"); fi
+            r=$(curl -s -X POST "$api" -H 'content-type: application/json' "${fwd[@]}" \
+                -d '{"method":"createRoom","roomName":"Rate check"}')
+            if echo "$r" | grep -q '"rateLimited"'; then
+              echo "call $i: refused ($(echo "$r" | grep -oE 'Try again in [0-9]+ seconds'))"
+              [ $refused_at -eq 0 ] && refused_at=$i
+            elif echo "$r" | grep -q RoomCreated; then
+              echo "call $i: created"; created=$((created+1))
+            else
+              echo "call $i: unexpected answer"; exit 1
+            fi
+          done
+          echo "created $created, first refusal at call $refused_at (calls 7+ carried a forged X-Forwarded-For)"
+          [ $refused_at -ge 1 ] && [ $refused_at -le 11 ]
