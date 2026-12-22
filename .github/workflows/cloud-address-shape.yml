@@ -23,7 +23,9 @@ jobs:
       - name: Deployment status
         env:
           SERVERPOD_CLOUD_TOKEN: ${{secrets.SERVERPOD_CLOUD_TOKEN}}
-        run: scloud --no-analytics --non-interactive status --project campuspulse-live
+        run: |
+          scloud --no-analytics --non-interactive status deployment --project campuspulse-live
+          scloud --no-analytics --non-interactive status live --project campuspulse-live || true
       - name: How many records the window holds
         env:
           SERVERPOD_CLOUD_TOKEN: ${{secrets.SERVERPOD_CLOUD_TOKEN}}
