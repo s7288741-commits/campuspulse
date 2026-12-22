@@ -57,7 +57,7 @@ is given); **BLOCKED** cannot be done without something outside the code (named 
 | Frontend live tests against a running server (`flutter test test/live --dart-define=CAMPUSPULSE_SERVER=...`) | **PASS** 5 of 5 |
 | Analyzers: server, client (`--fatal-infos`), frontend, template | **PASS** no issues |
 | Formatting (`dart format --set-exit-if-changed`) | **PASS** |
-| GitHub Actions on every push (Format, Analyze, Tests) | **PASS** on every commit of this pass |
+| GitHub Actions on every push (Format, Analyze, Tests) | **PASS** on every commit of this pass (65 of 65 finished runs). Separately, 2 runs of the manual diagnostic workflow "Cloud address shape" failed on a wrong `scloud` subcommand of mine, fixed in the next commit |
 
 Mutation checks (a deliberate bug is put in, the tests must fail, the code is restored):
 
