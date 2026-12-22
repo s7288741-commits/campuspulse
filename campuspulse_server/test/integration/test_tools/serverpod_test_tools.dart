@@ -297,6 +297,7 @@ class _PollEndpoint {
     int? correctOption,
     int? ratingMin,
     int? ratingMax,
+    int? durationSeconds,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -318,6 +319,7 @@ class _PollEndpoint {
             'correctOption': correctOption,
             'ratingMin': ratingMin,
             'ratingMax': ratingMax,
+            'durationSeconds': durationSeconds,
           }),
           serializationManager: _serializationManager,
         );
@@ -327,6 +329,131 @@ class _PollEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_iiirsmi1.PollInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iiirsmi1.PollInfo> updateDraftPoll(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    int pollId,
+    String question,
+    List<String> options, {
+    _irrep8uu.PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
+    int? durationSeconds,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'updateDraftPoll',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'updateDraftPoll',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'pollId': pollId,
+            'question': question,
+            'options': options,
+            'kind': kind,
+            'correctOption': correctOption,
+            'ratingMin': ratingMin,
+            'ratingMax': ratingMax,
+            'durationSeconds': durationSeconds,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iiirsmi1.PollInfo>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> deleteDraftPoll(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'deleteDraftPoll',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'deleteDraftPoll',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'pollId': pollId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_iiirsmi1.PollInfo>> reorderDraftPolls(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+    List<int> pollIds,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'poll',
+            method: 'reorderDraftPolls',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'poll',
+          methodName: 'reorderDraftPolls',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+            'pollIds': pollIds,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_iiirsmi1.PollInfo>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

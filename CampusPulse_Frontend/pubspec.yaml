@@ -71,6 +71,11 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Not a `fonts:` entry on purpose: those load before the first frame. The
+  # PDF report loads this one when it needs it.
+  assets:
+    - assets/fonts/
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

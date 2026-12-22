@@ -97,6 +97,7 @@ abstract final class PollViews {
       closedAt: expired ? poll.timerEndsAt : poll.closedAt,
       revealedAt: poll.revealedAt,
       eligibleCount: poll.eligibleCount,
+      queuePosition: poll.queuePosition,
       timer: PollTiming.info(poll, at),
     );
   }

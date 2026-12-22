@@ -34,7 +34,12 @@ class _DurationPickerState extends State<DurationPicker> {
   @override
   void initState() {
     super.initState();
-    _seconds = widget.initialSeconds;
+    final initial = widget.initialSeconds;
+    _seconds = initial;
+    if (initial != null && !DurationPicker.presets.contains(initial)) {
+      _custom = true;
+      _controller.text = '$initial';
+    }
   }
 
   @override

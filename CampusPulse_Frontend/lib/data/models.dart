@@ -129,7 +129,11 @@ class Poll {
     this.kind = PollKind.choice,
     this.average,
     this.words = const [],
+    this.queuePosition = 0,
   });
+
+  /// Saved polls: place in the host's queue, lowest first.
+  final int queuePosition;
 
   final PollKind kind;
 
@@ -175,6 +179,22 @@ class Poll {
   }
 
   /// All options tied for the most votes (empty while nobody has voted).
+  /// The most given answer in one line, ties included. Null with no answers.
+  String? get topAnswer {
+    final top = kind == PollKind.wordCloud
+        ? [
+            for (final w in words)
+              if (w.count == words.first.count) w.word,
+          ]
+        : [for (final o in leaders) o.label];
+    return switch (top.length) {
+      0 => null,
+      1 => top.single,
+      2 || 3 => '${top.join(' & ')} (tie)',
+      final n => '$n answers tied',
+    };
+  }
+
   List<PollOption> get leaders {
     if (totalVotes == 0 || options.isEmpty) return const [];
     final top = options.map((o) => o.votes).reduce((a, b) => a > b ? a : b);
@@ -235,6 +255,7 @@ class Poll {
     kind: kind,
     average: average ?? this.average,
     words: words ?? this.words,
+    queuePosition: queuePosition,
   );
 }
 

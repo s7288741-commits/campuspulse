@@ -7,6 +7,8 @@ import 'package:serverpod_flutter/serverpod_flutter.dart';
 import '../core/config/app_config.dart';
 import '../core/validation/validators.dart';
 import '../data/backend/credential_store.dart';
+import '../data/backend/tab_store.dart';
+import '../core/router/routes.dart';
 import '../data/backend/live_mappers.dart';
 import '../data/models.dart';
 import '../domain/analytics.dart';
@@ -89,16 +91,22 @@ class _Access {
 class LiveSession {
   /// [client] is for tests (a plain client without the Flutter
   /// connectivity plugin); the app uses the default.
-  LiveSession(this._ref, {api.Client? client, CredentialStore? store})
-    : _store = store ?? CredentialStore(),
-      client =
-          client ??
-          (api.Client(AppConfig.serverUrl)
-            ..connectivityMonitor = FlutterConnectivityMonitor());
+  LiveSession(
+    this._ref, {
+    api.Client? client,
+    CredentialStore? store,
+    TabStore? tab,
+  }) : _store = store ?? CredentialStore(),
+       _tab = tab ?? TabStore(),
+       client =
+           client ??
+           (api.Client(AppConfig.serverUrl)
+             ..connectivityMonitor = FlutterConnectivityMonitor());
 
   final Ref _ref;
   final api.Client client;
   final CredentialStore _store;
+  final TabStore _tab;
   final Map<String, _Access> _access = {};
   final Set<String> _myUpvotes = {};
   final Set<String> _endedRooms = {};
@@ -165,27 +173,126 @@ class LiveSession {
     return _ref.read(roomsProvider.notifier).byId(roomId)!;
   }
 
+  Future<void>? _restoring;
+
   /// Loads every room this device hosts (after a reload). Rooms the server
-  /// no longer accepts the token for are forgotten.
-  Future<void> restoreHostedRooms() async {
-    for (final c in await _store.hostedRooms()) {
-      try {
-        final state = await _call(
-          () => client.room.getRoomState(c.roomCode, c.token),
-        );
-        final roomId = LiveMappers.id(state.room.roomId);
-        _access[roomId] = _Access(c.roomCode, c.token, api.ViewerRole.host);
-        _ref.read(hostedRoomIdsProvider.notifier).add(roomId);
-        _applyState(state);
-        // The host may already be looking at this room.
-        if (_ref.read(currentRoomIdProvider) == roomId) follow(roomId);
-      } on LiveError catch (e) {
-        if (e.code == api.CampusPulseErrorCode.unauthorized ||
-            e.code == api.CampusPulseErrorCode.roomNotFound) {
-          await _store.forgetHosted(c.roomCode);
-        }
-        // Network trouble: keep the credential and try on the next visit.
+  /// no longer accepts the token for are forgotten. Callers at the same
+  /// time share one run.
+  Future<void> restoreHostedRooms() =>
+      _restoring ??= _restoreHosted().whenComplete(() => _restoring = null);
+
+  Future<void> _restoreHosted() async {
+    final saved = await _store.hostedRooms();
+    // Asked all at once: one after the other made a host with several
+    // rooms wait for each of them.
+    final states = await Future.wait([
+      for (final c in saved)
+        () async {
+          try {
+            return await _call(
+              () => client.room.getRoomState(c.roomCode, c.token),
+            );
+          } on LiveError catch (e) {
+            if (e.code == api.CampusPulseErrorCode.unauthorized ||
+                e.code == api.CampusPulseErrorCode.roomNotFound) {
+              await _store.forgetHosted(c.roomCode);
+            }
+            // Network trouble: keep the credential, try on the next visit.
+            return null;
+          }
+        }(),
+    ]);
+    if (_disposed) return;
+    // Oldest first, so the newest room ends up on top of the list.
+    for (var i = saved.length - 1; i >= 0; i--) {
+      final state = states[i];
+      if (state == null) continue;
+      final c = saved[i];
+      final roomId = LiveMappers.id(state.room.roomId);
+      // A room joined as a participant in this tab stays that way.
+      if (_access[roomId]?.role == api.ViewerRole.participant) continue;
+      _access[roomId] = _Access(c.roomCode, c.token, api.ViewerRole.host);
+      _ref.read(hostedRoomIdsProvider.notifier).add(roomId);
+      _applyState(state);
+      // The host may already be looking at this room.
+      if (_ref.read(currentRoomIdProvider) == roomId) follow(roomId);
+    }
+  }
+
+  // ----------------------------------------------- after a page reload --
+
+  /// The page was reloaded at [path] (a host or participant screen): signs
+  /// this tab back in with the key saved on this device, and returns the
+  /// path to show. The server decides whether the key still works.
+  ///
+  /// Null: there is nothing to come back to (join or host start page).
+  /// Throws [LiveError] when the server could not be asked, or when the
+  /// host has removed this participant.
+  Future<String?> resumeAt(String path) =>
+      path.startsWith('/host/') ? _resumeHost(path) : _resumeParticipant(path);
+
+  Future<String?> _resumeHost(String path) async {
+    final saved = await _store.hostedRooms();
+    await restoreHostedRooms();
+    final hosted = _ref.read(hostedRoomIdsProvider);
+    // Nothing came back although keys are kept: the server is unreachable.
+    if (hosted.isEmpty &&
+        saved.isNotEmpty &&
+        (await _store.hostedRooms()).isNotEmpty) {
+      throw LiveError.network;
+    }
+    if (saved.isEmpty) return null;
+    _ref.read(roleProvider.notifier).set(UserRole.host);
+    final roomId = RegExp(r'^/host/room/(\d+)').firstMatch(path)?.group(1);
+    if (roomId != null && !hosted.contains(roomId)) return AppRoutes.hostHome;
+    if (roomId != null) _ref.read(currentRoomIdProvider.notifier).set(roomId);
+    return path;
+  }
+
+  Future<String?> _resumeParticipant(String path) async {
+    // This tab's own participant first: two tabs of one browser can be two
+    // people. Otherwise the room joined last on this device.
+    final saved = _tab.read() ?? await _store.lastJoined();
+    if (saved == null) return null;
+    final api.RoomState state;
+    try {
+      state = await _call(
+        () => client.room.getRoomState(saved.roomCode, saved.token),
+      );
+    } on LiveError catch (e) {
+      if (e.code == null || e.code == api.CampusPulseErrorCode.rateLimited) {
+        rethrow;
       }
+      _tab.write(null);
+      await _forgetJoined(saved.roomCode, saved.token);
+      if (e.code == api.CampusPulseErrorCode.participantRemoved) rethrow;
+      return null;
+    }
+    final roomId = _enterAsParticipant(
+      state,
+      saved.roomCode,
+      saved.token,
+      saved.participantId,
+      saved.nickname,
+    );
+    if (state.room.status == api.RoomStatus.ended) {
+      return AppRoutes.participantCompleted(roomId);
+    }
+    final pollId = RegExp(r'^/participant/poll/(\d+)')
+        .firstMatch(path)
+        ?.group(1);
+    final known = pollId != null
+        ? _ref.read(pollsProvider.notifier).byId(pollId)?.roomId == roomId
+        : path == AppRoutes.participantQa(roomId) ||
+              path == AppRoutes.participantLeaderboard(roomId);
+    return known ? path : AppRoutes.participantWaiting(roomId);
+  }
+
+  /// Forgets a room's saved key, unless another tab has since joined the
+  /// same room and saved a newer one.
+  Future<void> _forgetJoined(String code, String token) async {
+    if ((await _store.joined(code))?.token == token) {
+      await _store.forgetJoined(code);
     }
   }
 
@@ -256,6 +363,19 @@ class LiveSession {
   ) {
     final roomId = LiveMappers.id(state.room.roomId);
     _access[roomId] = _Access(code, token, api.ViewerRole.participant);
+    _tab.write(
+      JoinedRoomCredential(
+        roomCode: code,
+        token: token,
+        participantId: participantId,
+        nickname: nickname,
+      ),
+    );
+    // Whatever ended this device's last visit no longer applies.
+    _ref.read(removedRoomsProvider.notifier).remove(roomId);
+    _ref.read(expiredRoomsProvider.notifier).remove(roomId);
+    // A stream opened with an earlier key would speak for the old person.
+    if (_streamRoomId == roomId) _disconnect();
     _myUpvotes.clear();
     _ref.read(submittedVotesProvider.notifier).clear();
     _applyState(state);
@@ -265,6 +385,9 @@ class LiveSession {
     _ref.read(nicknameProvider.notifier).set(nickname);
     _ref.read(currentRoomIdProvider.notifier).set(roomId);
     _ref.read(roleProvider.notifier).set(UserRole.participant);
+    // The current room may not have changed (rejoining the same one), so
+    // its listener would not open the stream.
+    follow(roomId);
     return roomId;
   }
 
@@ -273,7 +396,8 @@ class LiveSession {
   Future<void> leave(String roomId) async {
     final a = _access.remove(roomId);
     if (_streamRoomId == roomId) _disconnect();
-    if (a != null) await _store.forgetJoined(a.code);
+    _tab.write(null);
+    if (a != null) await _forgetJoined(a.code, a.token);
   }
 
   // -------------------------------------------------------------- polls --
@@ -318,6 +442,7 @@ class LiveSession {
     int? correctOption,
     int? ratingMin,
     int? ratingMax,
+    int? durationSeconds,
   }) async {
     final a = _need(roomId);
     final info = await _call(
@@ -330,9 +455,60 @@ class LiveSession {
         correctOption: correctOption,
         ratingMin: ratingMin,
         ratingMax: ratingMax,
+        durationSeconds: durationSeconds,
       ),
     );
     return _upsertPoll(_int(roomId), info, totalVotes: 0);
+  }
+
+  /// Rewrites a saved draft; it keeps its place in the queue.
+  Future<Poll> updateDraft(
+    Poll draft, {
+    required String question,
+    required List<String> options,
+    PollKind kind = PollKind.choice,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
+    int? durationSeconds,
+  }) async {
+    final a = _need(draft.roomId);
+    final info = await _call(
+      () => client.poll.updateDraftPoll(
+        a.code,
+        a.token,
+        _int(draft.id),
+        Validators.normalize(question),
+        [for (final o in options) Validators.normalize(o)],
+        kind: LiveMappers.apiKind(kind),
+        correctOption: correctOption,
+        ratingMin: ratingMin,
+        ratingMax: ratingMax,
+        durationSeconds: durationSeconds,
+      ),
+    );
+    return _upsertPoll(_int(draft.roomId), info, totalVotes: 0);
+  }
+
+  Future<void> deleteDraft(Poll draft) async {
+    final a = _need(draft.roomId);
+    await _call(
+      () => client.poll.deleteDraftPoll(a.code, a.token, _int(draft.id)),
+    );
+    _ref.read(pollsProvider.notifier).remove(draft.id);
+  }
+
+  /// Saves the order of the room's drafts ([pollIds] names all of them).
+  Future<void> reorderDrafts(String roomId, List<String> pollIds) async {
+    final a = _need(roomId);
+    final moved = await _call(
+      () => client.poll.reorderDraftPolls(a.code, a.token, [
+        for (final id in pollIds) _int(id),
+      ]),
+    );
+    for (final info in moved) {
+      _upsertPoll(_int(roomId), info, totalVotes: 0);
+    }
   }
 
   /// Starts one saved draft now (the poll still running, if any, closes).
@@ -347,7 +523,7 @@ class LiveSession {
     return poll;
   }
 
-  /// Starts the oldest saved draft after [after]. The server closes the
+  /// Starts the first saved draft in the queue after [after]. The server closes the
   /// poll still running, if any. Safe to repeat: a second click gets the
   /// poll the first one started.
   Future<Poll> startNextPoll(Poll after) async {
@@ -678,6 +854,10 @@ class LiveSession {
           api.RoomEventType.pollClosed ||
           api.RoomEventType.pollTimerChanged:
         if (e.poll != null) _upsertPoll(roomId, e.poll!);
+      case api.RoomEventType.pollDeleted:
+        if (e.pollId != null) {
+          _ref.read(pollsProvider.notifier).remove(LiveMappers.id(e.pollId!));
+        }
       case api.RoomEventType.pollStarted:
         if (e.poll != null) {
           _upsertPoll(roomId, e.poll!, totalVotes: e.totalVotes ?? 0);
@@ -727,7 +907,8 @@ class LiveSession {
     _ref.read(removedRoomsProvider.notifier).add(roomId);
     final a = _access.remove(roomId);
     if (_streamRoomId == roomId) _disconnect();
-    if (a != null) unawaited(_store.forgetJoined(a.code));
+    _tab.write(null);
+    if (a != null) unawaited(_forgetJoined(a.code, a.token));
   }
 
   // ------------------------------------------------- applying server data --
@@ -938,8 +1119,9 @@ LiveSession startLiveSession(
   Ref ref, {
   api.Client? client,
   CredentialStore? store,
+  TabStore? tab,
 }) {
-  final session = LiveSession(ref, client: client, store: store);
+  final session = LiveSession(ref, client: client, store: store, tab: tab);
   ref.onDispose(session.dispose);
   // Follow whichever room the person is looking at. Not during this
   // build: providers may not change other providers while being built.

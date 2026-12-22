@@ -25,6 +25,7 @@ import '../../features/host/poll_history_screen.dart';
 import '../../features/host/poll_results_screen.dart';
 import '../../features/participant/completed_screen.dart';
 import '../../features/shell/not_found_screen.dart';
+import '../../features/shell/resume_screen.dart';
 import '../../features/participant/participant_leaderboard_screen.dart';
 import '../../features/participant/participant_qa_screen.dart';
 import '../../features/participant/results_screen.dart';
@@ -41,6 +42,14 @@ import 'routes.dart';
 String? _guard(Ref ref, GoRouterState state) {
   final path = state.uri.path;
   final role = ref.read(roleProvider);
+  // A reload in live mode: the app has forgotten who this is, but the key
+  // may still be saved here. Ask the server before sending anyone away.
+  if (AppConfig.isLive &&
+      role == UserRole.none &&
+      (path.startsWith('${AppRoutes.hostEntry}/') ||
+          path.startsWith('/participant/'))) {
+    return AppRoutes.resumeAt(path);
+  }
   if (path.startsWith('${AppRoutes.hostEntry}/') && role != UserRole.host) {
     return AppRoutes.hostEntry;
   }
@@ -116,6 +125,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       _screen(AppRoutes.joinScan, (_) => const ScanScreen()),
       _screen(AppRoutes.joinIdentity, (_) => const IdentityScreen()),
 
+      _screen(
+        AppRoutes.resume,
+        (s) => ResumeScreen(to: s.uri.queryParameters['to'] ?? ''),
+      ),
+
       // Host
       _screen(AppRoutes.hostHome, (_) => const HostHomeScreen()),
       _screen(AppRoutes.hostCreateRoom, (_) => const CreateRoomScreen()),
@@ -130,7 +144,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Must precede the :pollId route so "create" is not read as an id.
       _screen(
         AppRoutes.hostPollCreatePattern,
-        (s) => PollCreatorScreen(roomId: s.pathParameters['roomId']!),
+        (s) => PollCreatorScreen(
+          roomId: s.pathParameters['roomId']!,
+          editPollId: s.uri.queryParameters['edit'],
+        ),
       ),
       _screen(
         AppRoutes.hostPollResultsPattern,

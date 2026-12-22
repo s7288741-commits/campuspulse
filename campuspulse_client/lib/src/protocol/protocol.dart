@@ -11,6 +11,8 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:campuspulse_client/src/protocol/polls/models/poll_info.dart'
+    as _ie79a0zp;
 import 'package:campuspulse_client/src/protocol/qa/models/question_info.dart'
     as _ihqgtx5l;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
@@ -158,6 +160,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<int>?>,
           _isc.getType<List<_izsft40v.QuestionInfo>>,
           _isc.getType<List<String>>,
+          _isc.getType<List<_ie79a0zp.PollInfo>>,
           _isc.getType<List<int>>,
           _isc.getType<List<_ihqgtx5l.QuestionInfo>>,
         ],
@@ -483,6 +486,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
+    if (t == List<_ie79a0zp.PollInfo>) {
+      return (data as List)
+              .map((e) => deserialize<_ie79a0zp.PollInfo>(e))
+              .toList()
+          as T;
     }
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;

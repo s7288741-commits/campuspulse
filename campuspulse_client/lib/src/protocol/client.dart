@@ -83,6 +83,9 @@ class EndpointPoll extends _isc.EndpointRef {
   ///   [ratingMax] (default 5), within 0-10. The server writes the options.
   /// - `wordCloud`: no options; people answer with a short text.
   ///
+  /// [durationSeconds] (10-3600) is kept with the draft and used when it
+  /// starts.
+  ///
   /// Errors: `invalidInput`, `roomNotFound`, `roomEnded`,
   /// `unauthorized` (bad token), `forbidden` (participant token).
   _ida.Future<_ie79a0zp.PollInfo> createPoll(
@@ -94,6 +97,7 @@ class EndpointPoll extends _isc.EndpointRef {
     int? correctOption,
     int? ratingMin,
     int? ratingMax,
+    int? durationSeconds,
   }) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
     'poll',
     'createPoll',
@@ -106,6 +110,78 @@ class EndpointPoll extends _isc.EndpointRef {
       'correctOption': correctOption,
       'ratingMin': ratingMin,
       'ratingMax': ratingMax,
+      'durationSeconds': durationSeconds,
+    },
+  );
+
+  /// Host rewrites a saved draft. Input rules as [createPoll]; the draft
+  /// keeps its place in the queue, and leaving out [durationSeconds] makes
+  /// it untimed.
+  ///
+  /// Errors: as [createPoll], plus `pollNotFound` (not in this room) and
+  /// `invalidPollTransition` (already started).
+  _ida.Future<_ie79a0zp.PollInfo> updateDraftPoll(
+    String roomCode,
+    String hostToken,
+    int pollId,
+    String question,
+    List<String> options, {
+    _i93neq5h.PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
+    int? durationSeconds,
+  }) => caller.callServerEndpoint<_ie79a0zp.PollInfo>(
+    'poll',
+    'updateDraftPoll',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'pollId': pollId,
+      'question': question,
+      'options': options,
+      'kind': kind,
+      'correctOption': correctOption,
+      'ratingMin': ratingMin,
+      'ratingMax': ratingMax,
+      'durationSeconds': durationSeconds,
+    },
+  );
+
+  /// Host deletes a saved draft. Started polls cannot be deleted.
+  ///
+  /// Errors: `roomNotFound`, `roomEnded`, `pollNotFound`,
+  /// `invalidPollTransition` (already started), `unauthorized`, `forbidden`.
+  _ida.Future<void> deleteDraftPoll(
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) => caller.callServerEndpoint<void>(
+    'poll',
+    'deleteDraftPoll',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'pollId': pollId,
+    },
+  );
+
+  /// Host orders the saved drafts: [pollIds] names every draft of the room
+  /// exactly once, in the order [startNextPoll] should start them.
+  ///
+  /// Errors: `invalidInput` (a draft is missing, repeated or unknown),
+  /// `roomNotFound`, `roomEnded`, `unauthorized`, `forbidden`.
+  _ida.Future<List<_ie79a0zp.PollInfo>> reorderDraftPolls(
+    String roomCode,
+    String hostToken,
+    List<int> pollIds,
+  ) => caller.callServerEndpoint<List<_ie79a0zp.PollInfo>>(
+    'poll',
+    'reorderDraftPolls',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+      'pollIds': pollIds,
     },
   );
 
@@ -114,7 +190,7 @@ class EndpointPoll extends _isc.EndpointRef {
   /// (`pollClosed` is sent for it).
   ///
   /// [durationSeconds] (10-3600) adds a timer that starts now; leave it out
-  /// for an untimed poll.
+  /// to use the timer saved with the draft, if any.
   ///
   /// Errors: `invalidInput` (duration), `roomNotFound`, `roomEnded`,
   /// `pollNotFound` (not in this room), `invalidPollTransition` (not a
@@ -135,7 +211,7 @@ class EndpointPoll extends _isc.EndpointRef {
     },
   );
 
-  /// Host moves on to the next saved draft (the oldest one) after
+  /// Host moves on to the next saved draft (first in the queue) after
   /// [afterPollId], which must already have been started. The poll still
   /// running, if any, is closed first; earlier results stay as they are.
   ///

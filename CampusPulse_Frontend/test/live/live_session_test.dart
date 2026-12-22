@@ -11,7 +11,9 @@
 
 import 'package:campuspulse_client/campuspulse_client.dart' as api;
 import 'package:campuspulse_frontend/core/config/app_config.dart';
+import 'package:campuspulse_frontend/core/router/routes.dart';
 import 'package:campuspulse_frontend/data/backend/credential_store.dart';
+import 'package:campuspulse_frontend/data/backend/tab_store.dart';
 import 'package:campuspulse_frontend/data/models.dart';
 import 'package:campuspulse_frontend/state/actions.dart';
 import 'package:campuspulse_frontend/state/live_session.dart';
@@ -28,7 +30,11 @@ const _skip = AppConfig.isLive
 
 /// One simulated device.
 class Device {
-  Device(this.name)
+  /// [name] is the browser (its saved keys); [tab] is the tab. A new
+  /// Device with the same two is that tab after a page reload.
+  Device(String name, {TabStore? tab}) : this._(name, tab ?? MemoryTabStore());
+
+  Device._(this.name, this.tab)
     : container = ProviderContainer(
         overrides: [
           liveSessionProvider.overrideWith(
@@ -36,12 +42,14 @@ class Device {
               ref,
               client: api.Client(AppConfig.serverUrl),
               store: CredentialStore(namespace: 'test.$name'),
+              tab: tab,
             ),
           ),
         ],
       );
 
   final String name;
+  final TabStore tab;
   final ProviderContainer container;
 
   LiveSession get live => container.read(liveSessionProvider);
@@ -819,5 +827,162 @@ void main() {
     },
     skip: _skip,
     timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test('a page reload brings back the same person at the same place', () async {
+    final devices = <Device>[];
+    Device open(String browser, {TabStore? tab}) {
+      final d = Device(browser, tab: tab);
+      devices.add(d);
+      return d;
+    }
+
+    addTearDown(() {
+      for (final d in devices) {
+        d.dispose();
+      }
+    });
+
+    final host = open('reload.host');
+    final room = await host.live.createRoom('Reload room', '');
+    host.read(currentRoomIdProvider.notifier).set(room.id);
+
+    // Two people in two tabs of the same browser.
+    final ada = open('reload.shared');
+    final bob = open('reload.shared');
+    await ada.live.joinRoom(room.code, 'Ada');
+    await bob.live.joinRoom(room.code, 'Bob');
+    final adaId = ada.read(currentParticipantIdProvider);
+    final poll = await host.live.launchPoll(
+      roomId: room.id,
+      question: 'Pick some',
+      options: ['Tea', 'Milk', 'Coffee'],
+      kind: PollKind.multiChoice,
+    );
+    await until('ada sees it', () => ada.poll(poll.id) != null);
+    final picks = [poll.options.first.id, poll.options.last.id];
+    await ada.live.submitChoices(ada.poll(poll.id)!, picks);
+
+    final results = AppRoutes.participantResults(poll.id);
+    ada.dispose();
+    final adaAgain = open('reload.shared', tab: ada.tab);
+    expect(await adaAgain.live.resumeAt(results), results);
+    expect(adaAgain.read(currentParticipantIdProvider), adaId);
+    expect(adaAgain.read(nicknameProvider), 'Ada');
+    expect(adaAgain.read(roleProvider), UserRole.participant);
+    expect(adaAgain.read(submittedVotesProvider)[poll.id], picks.join(','));
+    await until(
+      'the stream is open again',
+      () => adaAgain.read(liveLinkProvider) == LiveLink.connected,
+    );
+    // An unknown poll leads to the waiting room, not to an error.
+    expect(
+      await adaAgain.live.resumeAt(AppRoutes.participantPoll('999999999')),
+      AppRoutes.participantWaiting(room.id),
+    );
+
+    // The host's tab, on the poll's page.
+    final page = AppRoutes.hostPoll(room.id, poll.id);
+    host.dispose();
+    final hostAgain = open('reload.host');
+    expect(await hostAgain.live.resumeAt(page), page);
+    expect(hostAgain.read(roleProvider), UserRole.host);
+    expect(hostAgain.poll(poll.id)!.question, 'Pick some');
+
+    // Someone with no saved key gets nothing, on either side.
+    final stranger = open('reload.stranger');
+    expect(await stranger.live.resumeAt(page), isNull);
+    expect(await stranger.live.resumeAt(results), isNull);
+    expect(stranger.read(roleProvider), UserRole.none);
+    // A host cannot open a room that is not theirs.
+    final other = open('reload.other');
+    await other.live.createRoom('Other room', '');
+    expect(await other.live.resumeAt(page), AppRoutes.hostHome);
+
+    // Removed while away: the reload says so; joining again under a new
+    // name works at once, with a live stream.
+    final bobRoom = room.id;
+    await hostAgain.live.removeParticipant(
+      room.id,
+      hostAgain
+          .read(participantsForRoomProvider(room.id))
+          .firstWhere((p) => p.nickname == 'Bob')
+          .id,
+    );
+    await until(
+      'bob is told',
+      () => bob.read(removedRoomsProvider).contains(bobRoom),
+    );
+    await bob.live.joinRoom(room.code, 'Bobby');
+    expect(bob.read(removedRoomsProvider), isEmpty);
+    await until(
+      'bob is live again without a reload',
+      () => bob.read(liveLinkProvider) == LiveLink.connected,
+    );
+    await hostAgain.live.revealResults(hostAgain.poll(poll.id)!);
+    await until(
+      'bob receives events again',
+      () => bob.poll(poll.id)?.status == PollStatus.revealed,
+    );
+  }, skip: _skip);
+
+  test(
+    'saved polls: timer, order, edit and delete reach the host\'s other tab',
+    () async {
+      final host = Device('drafts.host');
+      addTearDown(host.dispose);
+      final room = await host.live.createRoom('Drafts room', '');
+      final tab = Device('drafts.host');
+      addTearDown(tab.dispose);
+      await tab.live.restoreHostedRooms();
+      tab.read(currentRoomIdProvider.notifier).set(room.id);
+      await until(
+        'second tab connected',
+        () => tab.read(liveLinkProvider) == LiveLink.connected,
+      );
+
+      Future<Poll> save(String q, {int? seconds}) => host.live.saveDraft(
+        roomId: room.id,
+        question: q,
+        options: ['Yes', 'No'],
+        durationSeconds: seconds,
+      );
+      List<String> order(Device d) => [
+        for (final p in d.read(savedPollsProvider(room.id))) p.question,
+      ];
+      final first = await save('One');
+      final second = await save('Two', seconds: 90);
+      final third = await save('Three');
+      expect(second.timer!.durationMs, 90000);
+      expect(order(host), ['One', 'Two', 'Three']);
+
+      await host.live.reorderDrafts(room.id, [third.id, second.id, first.id]);
+      expect(order(host), ['Three', 'Two', 'One']);
+      await until(
+        'other tab has the order',
+        () => order(tab).join() == 'ThreeTwoOne',
+      );
+
+      await host.live.updateDraft(
+        host.poll(second.id)!,
+        question: 'Two, rated',
+        options: const [],
+        kind: PollKind.rating,
+        ratingMin: 0,
+        ratingMax: 3,
+        durationSeconds: 45,
+      );
+      await host.live.deleteDraft(host.poll(third.id)!);
+      await until(
+        'other tab has the edit and the delete',
+        () => order(tab).join(',') == 'Two, rated,One',
+      );
+      expect(tab.poll(second.id)!.kind, PollKind.rating);
+
+      final started = await host.live.startDraft(host.poll(second.id)!);
+      expect(started.timer!.durationMs, 45000);
+      expect(started.timer!.endsAt, isNotNull);
+    },
+    skip: _skip,
   );
 }

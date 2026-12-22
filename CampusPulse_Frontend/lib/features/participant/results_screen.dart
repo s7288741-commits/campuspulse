@@ -45,6 +45,7 @@ class ParticipantResultsScreen extends ConsumerWidget {
     }
     return ParticipantScope(
       roomId: poll.roomId,
+      pollId: poll.id,
       builder: (context, room, me) => _Results(room: room, poll: poll, me: me),
     );
   }
@@ -92,9 +93,6 @@ class _Results extends ConsumerWidget {
       );
     }
 
-    final myOption = poll.options.where((o) => o.id == mine).firstOrNull;
-    final agree = myOption != null && poll.leaders.any((o) => o.id == mine);
-
     return ParticipantFrame(
       room: room,
       me: me,
@@ -132,22 +130,21 @@ class _Results extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    poll.leaders.length > 1 ? 'IT\'S A TIE' : 'THE ROOM CHOSE',
+                    resultEyebrow(poll),
                     style: AppText.label(color: AppColors.accent, size: 11),
                   ),
                   const SizedBox(height: 8),
                   CelebrationBurst(
                     radius: 150,
-                    child: Text(resultHeadline(poll), style: AppText.serif(30)),
+                    child: Text(
+                      poll.correctOption?.label ?? resultHeadline(poll),
+                      style: AppText.serif(30),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    myOption == null
-                        ? 'You didn\'t vote on this one.'
-                        : agree
-                        ? 'You voted ${myOption.label}, with the room.'
-                        : 'You voted ${myOption.label}.',
-                    style: AppText.body(),
+                    myResultLine(poll, mine),
+                    style: AppText.body(color: AppColors.text),
                   ),
                 ],
               ),

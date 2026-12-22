@@ -22,12 +22,19 @@ class HostEntryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hosted = ref.watch(hostedRoomIdsProvider);
-    final recent = ref
-        .watch(roomsProvider)
-        .where((r) => !AppConfig.isLive || hosted.contains(r.id))
-        .where((r) => r.status == RoomStatus.ended)
-        .take(2)
-        .toList();
+    final rooms =
+        ref
+            .watch(roomsProvider)
+            .where((r) => !AppConfig.isLive || hosted.contains(r.id))
+            .toList()
+          // Rooms still open come first: that is where a host wants to return.
+          ..sort((a, b) {
+            final open = (a.status == RoomStatus.ended ? 1 : 0).compareTo(
+              b.status == RoomStatus.ended ? 1 : 0,
+            );
+            return open != 0 ? open : b.createdAt.compareTo(a.createdAt);
+          });
+    final recent = rooms.take(3).toList();
 
     const abilities = [
       (

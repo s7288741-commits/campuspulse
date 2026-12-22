@@ -139,6 +139,7 @@ class _QaState extends ConsumerState<_Qa> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ParticipantTabs(roomId: room.id, current: 'qa'),
+            LivePollNotice(roomId: room.id),
             const SizedBox(height: 24),
             Text('Ask the host', style: AppText.headlineSm(context)),
             const SizedBox(height: 8),

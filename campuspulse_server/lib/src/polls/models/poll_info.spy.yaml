@@ -13,5 +13,7 @@ fields:
   revealedAt: DateTime?
   ### Participants in the room when the poll started.
   eligibleCount: int
-  ### Null for an untimed poll.
+  ### Draft: place in the host's queue, lowest first (ties: lowest pollId).
+  queuePosition: int, default=0
+  ### Null for an untimed poll. On a draft: the time it will get.
   timer: PollTimerInfo?

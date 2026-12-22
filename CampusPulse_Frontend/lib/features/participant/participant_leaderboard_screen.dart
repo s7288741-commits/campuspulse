@@ -55,8 +55,10 @@ class _BoardState extends ConsumerState<_Board> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (room.status != RoomStatus.ended)
+              if (room.status != RoomStatus.ended) ...[
                 ParticipantTabs(roomId: room.id, current: 'leaderboard'),
+                LivePollNotice(roomId: room.id),
+              ],
               const SizedBox(height: 24),
               Text('Leaderboard', style: AppText.headlineSm(context)),
               const SizedBox(height: 20),
@@ -83,8 +85,10 @@ class _BoardState extends ConsumerState<_Board> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!ended)
+            if (!ended) ...[
               ParticipantTabs(roomId: room.id, current: 'leaderboard'),
+              LivePollNotice(roomId: room.id),
+            ],
             const LocalOnlyNotice(feature: 'the leaderboard'),
             const SizedBox(height: 24),
             Text('Leaderboard', style: AppText.headlineSm(context)),

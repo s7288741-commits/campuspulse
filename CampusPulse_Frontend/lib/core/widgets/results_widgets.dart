@@ -99,7 +99,10 @@ class ResultsBarChart extends StatelessWidget {
                 getTitlesWidget: (v, _) => Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
-                    optionLetter(v.toInt()),
+                    // A scale is read by its numbers, not by letters.
+                    poll.kind == PollKind.rating
+                        ? poll.options[v.toInt()].label
+                        : optionLetter(v.toInt()),
                     style: AppText.label(
                       color: AppColors.textMuted,
                       spacing: 1,
@@ -328,6 +331,49 @@ class ParticipationDonut extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Small label above a revealed result, saying what the headline is.
+String resultEyebrow(Poll poll) => switch (poll.kind) {
+  PollKind.quiz when poll.correctOption != null => 'THE RIGHT ANSWER',
+  _ when poll.totalVotes == 0 => 'RESULT',
+  PollKind.rating => 'THE ROOM\u2019S RATING',
+  PollKind.wordCloud => 'TOP ANSWER',
+  _ when poll.leaders.length > 1 => 'IT\u2019S A TIE',
+  PollKind.multiChoice => 'MOST PICKED',
+  _ => 'THE ROOM CHOSE',
+};
+
+/// Points for a right quiz answer. The server gives them (see its
+/// ResultsService); this only words the result.
+const quizPoints = 1;
+
+/// What this device's participant answered, next to a revealed result.
+/// [stored] is the answer kept for the poll (see [Poll.answerLabel]).
+String myResultLine(Poll poll, String? stored) {
+  if (stored == null) return 'You didn\u2019t answer this one.';
+  final answer = poll.answerLabel(stored);
+  switch (poll.kind) {
+    case PollKind.quiz:
+      final right = poll.correctOption;
+      if (right == null) return 'You answered $answer.';
+      return answerIds(poll, stored).contains(right.id)
+          ? 'Correct! You get $quizPoints point.'
+          : 'Not this time: you answered $answer. 0 points.';
+    case PollKind.multiChoice:
+      return 'You picked $answer.';
+    case PollKind.rating:
+      return 'You gave it $answer.';
+    case PollKind.wordCloud:
+      return 'You answered $answer.';
+    case PollKind.choice:
+      final withRoom = poll.leaders.any((o) => o.id == stored);
+      return !withRoom
+          ? 'You voted $answer.'
+          : poll.leaders.length > 1
+          ? 'You voted $answer, one of the top answers.'
+          : 'You voted $answer, with the room.';
   }
 }
 

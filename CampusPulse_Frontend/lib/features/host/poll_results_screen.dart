@@ -348,12 +348,7 @@ class _NextPollButtonState extends ConsumerState<_NextPollButton> {
   @override
   Widget build(BuildContext context) {
     final roomId = widget.poll.roomId;
-    final queued =
-        ref
-            .watch(pollsProvider)
-            .where((p) => p.roomId == roomId && p.status == PollStatus.draft)
-            .toList()
-          ..sort((a, b) => _order(a.id).compareTo(_order(b.id)));
+    final queued = ref.watch(savedPollsProvider(roomId));
 
     if (!AppConfig.isLive || queued.isEmpty) {
       return PrimaryButton(
@@ -387,7 +382,4 @@ class _NextPollButtonState extends ConsumerState<_NextPollButton> {
       ],
     );
   }
-
-  /// Saved drafts start oldest first, as on the server.
-  static int _order(String id) => int.tryParse(id) ?? 0;
 }

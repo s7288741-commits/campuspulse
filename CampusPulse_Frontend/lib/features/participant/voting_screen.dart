@@ -46,13 +46,21 @@ class VotingScreen extends ConsumerWidget {
     }
     return ParticipantScope(
       roomId: poll.roomId,
-      builder: (context, room, me) => _Voting(room: room, poll: poll, me: me),
+      pollId: poll.id,
+      // Keyed: moving from one poll to the next must start a fresh form.
+      builder: (context, room, me) =>
+          _Voting(key: ValueKey(poll.id), room: room, poll: poll, me: me),
     );
   }
 }
 
 class _Voting extends ConsumerStatefulWidget {
-  const _Voting({required this.room, required this.poll, required this.me});
+  const _Voting({
+    super.key,
+    required this.room,
+    required this.poll,
+    required this.me,
+  });
   final Room room;
   final Poll poll;
   final Participant? me;
@@ -207,6 +215,15 @@ class _VotingState extends ConsumerState<_Voting> {
       });
     }
 
+    // Revealed before this person answered: they see the results like
+    // everyone else.
+    if (poll.status == PollStatus.revealed && !alreadyVoted && !_redirected) {
+      _redirected = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.go(AppRoutes.participantResults(poll.id));
+      });
+    }
+
     if (poll.status != PollStatus.live && poll.timer != null) {
       // Time ran out (or the host ended voting early) before this person voted.
       return ParticipantFrame(
@@ -299,6 +316,10 @@ class _VotingState extends ConsumerState<_Voting> {
                 controller: _word,
                 maxLength: Validators.wordMaxLength,
                 autofocus: true,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) {
+                  if (!(poll.timer?.isPaused ?? false)) _submit();
+                },
                 onChanged: (_) {
                   if (_error != null) setState(() => _error = null);
                 },
@@ -399,6 +420,7 @@ class _ScalePicker extends StatelessWidget {
                 button: true,
                 selected: selected == o.id,
                 label: 'Rate ${o.label}',
+                onTap: onPick == null ? null : () => onPick!(o.id),
                 child: ExcludeSemantics(
                   child: ChoiceChip(
                     label: Text(o.label, style: AppText.serif(20)),

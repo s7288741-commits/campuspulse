@@ -22,7 +22,12 @@ class HostHomeScreen extends ConsumerWidget {
       for (final r in ref.watch(roomsProvider))
         if (!AppConfig.isLive || hosted.contains(r.id)) r,
     ];
-    final polls = ref.watch(pollsProvider);
+    // Saved polls have not run yet.
+    final ids = {for (final r in rooms) r.id};
+    final polls = [
+      for (final p in ref.watch(pollsProvider))
+        if (ids.contains(p.roomId) && p.status != PollStatus.draft) p,
+    ];
     final active = rooms.where((r) => r.status != RoomStatus.ended).toList();
     final past = rooms.where((r) => r.status == RoomStatus.ended).toList();
     final reached = rooms.fold<int>(

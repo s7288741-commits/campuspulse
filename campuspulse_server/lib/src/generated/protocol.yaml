@@ -2,6 +2,9 @@ greeting:
   - hello:
 poll:
   - createPoll:
+  - updateDraftPoll:
+  - deleteDraftPoll:
+  - reorderDraftPolls:
   - startPoll:
   - startNextPoll:
   - launchPoll:

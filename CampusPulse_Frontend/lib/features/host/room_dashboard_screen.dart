@@ -41,8 +41,7 @@ class _DashboardState extends ConsumerState<_Dashboard> {
   bool _copied = false;
 
   Future<void> _copy() async {
-    await copyToClipboard(widget.room.code);
-    if (!mounted) return;
+    if (!await copyOrShow(context, widget.room.code) || !mounted) return;
     setState(() => _copied = true);
     Future<void>.delayed(const Duration(seconds: 2), () {
       if (mounted) setState(() => _copied = false);
@@ -67,7 +66,7 @@ class _DashboardState extends ConsumerState<_Dashboard> {
     final count = ref.watch(roomParticipantCountProvider(room.id));
     final polls = ref
         .watch(pollsProvider)
-        .where((p) => p.roomId == room.id)
+        .where((p) => p.roomId == room.id && p.status != PollStatus.draft)
         .toList();
     final votes = polls.fold<int>(0, (s, p) => s + p.totalVotes);
     final focus = ref.watch(focusPollProvider(room.id));

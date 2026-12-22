@@ -5,8 +5,10 @@ values:
   ### First event of every stream: the full current state from PostgreSQL.
   - snapshot
   - participantJoined
-  ### Host only: a draft poll was created.
+  ### Host only: a draft poll was created, edited or moved in the queue.
   - pollCreated
+  ### Host only: a draft was deleted. Carries pollId only.
+  - pollDeleted
   - pollStarted
   ### Voting stopped without a reveal (host ended it, the timer ran out,
   ### or a new poll was started).

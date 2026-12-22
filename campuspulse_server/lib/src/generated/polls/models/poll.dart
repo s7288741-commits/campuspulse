@@ -28,11 +28,13 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.closedAt,
     this.revealedAt,
     int? eligibleCount,
+    int? queuePosition,
     this.timerDurationMs,
     this.timerEndsAt,
     this.timerPausedRemainingMs,
   }) : kind = kind ?? _ijpvpx87.PollKind.choice,
-       eligibleCount = eligibleCount ?? 0;
+       eligibleCount = eligibleCount ?? 0,
+       queuePosition = queuePosition ?? 0;
 
   factory Poll({
     int? id,
@@ -45,6 +47,7 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? closedAt,
     DateTime? revealedAt,
     int? eligibleCount,
+    int? queuePosition,
     int? timerDurationMs,
     DateTime? timerEndsAt,
     int? timerPausedRemainingMs,
@@ -74,6 +77,7 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['revealedAt']),
       eligibleCount: jsonSerialization['eligibleCount'] as int?,
+      queuePosition: jsonSerialization['queuePosition'] as int?,
       timerDurationMs: jsonSerialization['timerDurationMs'] as int?,
       timerEndsAt: jsonSerialization['timerEndsAt'] == null
           ? null
@@ -114,7 +118,12 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// Participants in the room when the poll started (for response rate).
   int eligibleCount;
 
+  /// Place among the room's saved drafts, lowest first (ties: oldest
+  /// first). Meaningless once the poll has started.
+  int queuePosition;
+
   /// Timer, all null for an untimed poll. Running: endsAt set.
+  /// Draft: only timerDurationMs, the time it gets when it starts.
   /// Paused: endsAt null and pausedRemainingMs set.
   int? timerDurationMs;
 
@@ -139,6 +148,7 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? closedAt = const _is.$UndefinedDateTime(),
     DateTime? revealedAt = const _is.$UndefinedDateTime(),
     int? eligibleCount,
+    int? queuePosition,
     int? timerDurationMs,
     DateTime? timerEndsAt = const _is.$UndefinedDateTime(),
     int? timerPausedRemainingMs,
@@ -157,6 +167,7 @@ abstract class Poll implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (closedAt != null) 'closedAt': closedAt?.toJson(),
       if (revealedAt != null) 'revealedAt': revealedAt?.toJson(),
       'eligibleCount': eligibleCount,
+      'queuePosition': queuePosition,
       if (timerDurationMs != null) 'timerDurationMs': timerDurationMs,
       if (timerEndsAt != null) 'timerEndsAt': timerEndsAt?.toJson(),
       if (timerPausedRemainingMs != null)
@@ -211,6 +222,7 @@ class _PollImpl extends Poll {
     DateTime? closedAt,
     DateTime? revealedAt,
     int? eligibleCount,
+    int? queuePosition,
     int? timerDurationMs,
     DateTime? timerEndsAt,
     int? timerPausedRemainingMs,
@@ -225,6 +237,7 @@ class _PollImpl extends Poll {
          closedAt: closedAt,
          revealedAt: revealedAt,
          eligibleCount: eligibleCount,
+         queuePosition: queuePosition,
          timerDurationMs: timerDurationMs,
          timerEndsAt: timerEndsAt,
          timerPausedRemainingMs: timerPausedRemainingMs,
@@ -245,6 +258,7 @@ class _PollImpl extends Poll {
     DateTime? closedAt = const _is.$UndefinedDateTime(),
     DateTime? revealedAt = const _is.$UndefinedDateTime(),
     int? eligibleCount,
+    int? queuePosition,
     Object? timerDurationMs = _Undefined,
     DateTime? timerEndsAt = const _is.$UndefinedDateTime(),
     Object? timerPausedRemainingMs = _Undefined,
@@ -264,6 +278,7 @@ class _PollImpl extends Poll {
           ? this.revealedAt
           : revealedAt,
       eligibleCount: eligibleCount ?? this.eligibleCount,
+      queuePosition: queuePosition ?? this.queuePosition,
       timerDurationMs: timerDurationMs is int?
           ? timerDurationMs
           : this.timerDurationMs,
@@ -333,6 +348,11 @@ class PollUpdateTable extends _is.UpdateTable<PollTable> {
     value,
   );
 
+  _is.ColumnValue<int, int> queuePosition(int value) => _is.ColumnValue(
+    table.queuePosition,
+    value,
+  );
+
   _is.ColumnValue<int, int> timerDurationMs(int? value) => _is.ColumnValue(
     table.timerDurationMs,
     value,
@@ -394,6 +414,11 @@ class PollTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    queuePosition = _is.ColumnInt(
+      'queuePosition',
+      this,
+      hasDefault: true,
+    );
     timerDurationMs = _is.ColumnInt(
       'timerDurationMs',
       this,
@@ -432,7 +457,12 @@ class PollTable extends _is.Table<int?> {
   /// Participants in the room when the poll started (for response rate).
   late final _is.ColumnInt eligibleCount;
 
+  /// Place among the room's saved drafts, lowest first (ties: oldest
+  /// first). Meaningless once the poll has started.
+  late final _is.ColumnInt queuePosition;
+
   /// Timer, all null for an untimed poll. Running: endsAt set.
+  /// Draft: only timerDurationMs, the time it gets when it starts.
   /// Paused: endsAt null and pausedRemainingMs set.
   late final _is.ColumnInt timerDurationMs;
 
@@ -452,6 +482,7 @@ class PollTable extends _is.Table<int?> {
     closedAt,
     revealedAt,
     eligibleCount,
+    queuePosition,
     timerDurationMs,
     timerEndsAt,
     timerPausedRemainingMs,

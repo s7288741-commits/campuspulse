@@ -286,6 +286,14 @@ class PollsNotifier extends Notifier<List<Poll>> {
         : [for (final p in state) p.id == poll.id ? poll : p];
   }
 
+  /// Live mode: the host deleted a saved poll.
+  void remove(String id) {
+    state = [
+      for (final p in state)
+        if (p.id != id) p,
+    ];
+  }
+
   /// Live mode: the host's full poll list for one room (newest first).
   void replaceRoom(String roomId, List<Poll> polls) {
     state = [
@@ -341,6 +349,18 @@ final livePollProvider = Provider<Poll?>((ref) {
     if (p.roomId == roomId && p.status == PollStatus.live) return p;
   }
   return null;
+});
+
+/// The host's saved polls of one room, in the order they will start.
+final savedPollsProvider = Provider.family<List<Poll>, String>((ref, roomId) {
+  return [
+    for (final p in ref.watch(pollsProvider))
+      if (p.roomId == roomId && p.status == PollStatus.draft) p,
+  ]..sort((a, b) {
+    final byPlace = a.queuePosition.compareTo(b.queuePosition);
+    if (byPlace != 0) return byPlace;
+    return (int.tryParse(a.id) ?? 0).compareTo(int.tryParse(b.id) ?? 0);
+  });
 });
 
 /// Option the participant has highlighted but not yet submitted.
@@ -456,6 +476,12 @@ class RemovedRoomsNotifier extends Notifier<Set<String>> {
   Set<String> build() => const {};
 
   void add(String roomId) => state = {...state, roomId};
+
+  /// This device is in the room again (it joined anew).
+  void remove(String roomId) => state = {
+    for (final id in state)
+      if (id != roomId) id,
+  };
 }
 
 final removedRoomsProvider =

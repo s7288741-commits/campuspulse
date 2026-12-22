@@ -87,10 +87,22 @@ abstract final class ConfirmDialogs {
         title: 'Remove $name?',
         message:
             '$name will leave the room at once and can no longer vote or ask '
-            'questions. Votes they already cast stay in the results.',
+            'questions. Votes they already cast stay in the results. '
+            'People join without an account, so they could come back under '
+            'another name: lock the room to stop anyone new joining.',
         confirmLabel: 'Remove',
         destructive: true,
         icon: Icons.person_remove_outlined,
+      );
+
+  static Future<bool> deleteSavedPoll(BuildContext context, String question) =>
+      showConfirmDialog(
+        context,
+        title: 'Delete this saved poll?',
+        message: '\u201c$question\u201d will be removed from the list.',
+        confirmLabel: 'Delete',
+        destructive: true,
+        icon: Icons.delete_outline_rounded,
       );
 
   static Future<bool> leaveRoom(BuildContext context) => showConfirmDialog(

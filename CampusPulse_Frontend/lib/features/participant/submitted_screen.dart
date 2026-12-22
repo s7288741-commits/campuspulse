@@ -44,14 +44,20 @@ class SubmittedScreen extends ConsumerWidget {
     }
     return ParticipantScope(
       roomId: poll.roomId,
+      pollId: poll.id,
       builder: (context, room, me) =>
-          _Submitted(room: room, poll: poll, me: me),
+          _Submitted(key: ValueKey(poll.id), room: room, poll: poll, me: me),
     );
   }
 }
 
 class _Submitted extends ConsumerStatefulWidget {
-  const _Submitted({required this.room, required this.poll, required this.me});
+  const _Submitted({
+    super.key,
+    required this.room,
+    required this.poll,
+    required this.me,
+  });
   final Room room;
   final Poll poll;
   final Participant? me;

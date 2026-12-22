@@ -18,6 +18,9 @@ class LogoMark extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'CampusPulse home',
+      // The child is hidden from assistive technology, so the action has to
+      // be offered here: without it a screen reader could not press this.
+      onTap: onTap ?? () => context.go(AppRoutes.landing),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap ?? () => context.go(AppRoutes.landing),

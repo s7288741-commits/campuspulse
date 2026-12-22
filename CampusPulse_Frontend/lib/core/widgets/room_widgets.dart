@@ -315,5 +315,45 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-Future<void> copyToClipboard(String text) =>
-    Clipboard.setData(ClipboardData(text: text));
+/// Copies [text]. If the browser does not allow it, shows the text ready to
+/// be copied by hand instead of failing silently. True when it was copied.
+Future<bool> copyOrShow(BuildContext context, String text) async {
+  try {
+    // A browser may also never answer (a permission prompt left open).
+    await Clipboard.setData(ClipboardData(text: text))
+        .timeout(const Duration(seconds: 3));
+    return true;
+  } catch (_) {
+    if (!context.mounted) return false;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.navy,
+        title: Text('Copy it by hand', style: AppText.serif(24)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Your browser did not let the app copy. Select the text below '
+              'and copy it.',
+              style: AppText.body(),
+            ),
+            const SizedBox(height: 16),
+            SelectableText(
+              text,
+              style: AppText.sans(16, color: AppColors.accentLight),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+    return false;
+  }
+}

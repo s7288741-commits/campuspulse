@@ -18,8 +18,11 @@ enum RoomEventType implements _is.SerializableModel {
   snapshot,
   participantJoined,
 
-  /// Host only: a draft poll was created.
+  /// Host only: a draft poll was created, edited or moved in the queue.
   pollCreated,
+
+  /// Host only: a draft was deleted. Carries pollId only.
+  pollDeleted,
   pollStarted,
 
   /// Voting stopped without a reveal (host ended it, the timer ran out,
@@ -58,6 +61,8 @@ enum RoomEventType implements _is.SerializableModel {
         return RoomEventType.participantJoined;
       case 'pollCreated':
         return RoomEventType.pollCreated;
+      case 'pollDeleted':
+        return RoomEventType.pollDeleted;
       case 'pollStarted':
         return RoomEventType.pollStarted;
       case 'pollClosed':
