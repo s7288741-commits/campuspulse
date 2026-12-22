@@ -21,6 +21,7 @@ import '../greetings/greeting_endpoint.dart' as _il624ik7;
 import '../polls/poll_endpoint.dart' as _ia14f6eo;
 import '../qa/qa_endpoint.dart' as _i0qgkg07;
 import '../quiz/quiz_endpoint.dart' as _iskif4sw;
+import '../report/report_endpoint.dart' as _i935t4yz;
 import '../rooms/room_endpoint.dart' as _idkvzxf4;
 export 'future_calls.dart' show ServerpodFutureCallsGetter;
 
@@ -55,6 +56,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'quiz',
+          null,
+        ),
+      'report': _i935t4yz.ReportEndpoint()
+        ..initialize(
+          server,
+          'report',
           null,
         ),
       'room': _idkvzxf4.RoomEndpoint()
@@ -756,6 +763,62 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['roomCode'],
                     params['token'],
+                  ),
+        ),
+      },
+    );
+    connectors['report'] = _is.EndpointConnector(
+      name: 'report',
+      endpoint: endpoints['report']!,
+      methodConnectors: {
+        'getAnalytics': _is.MethodConnector(
+          name: 'getAnalytics',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['report'] as _i935t4yz.ReportEndpoint)
+                  .getAnalytics(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                  ),
+        ),
+        'exportAnswersCsv': _is.MethodConnector(
+          name: 'exportAnswersCsv',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['report'] as _i935t4yz.ReportEndpoint)
+                  .exportAnswersCsv(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
                   ),
         ),
       },

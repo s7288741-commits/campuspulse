@@ -21,6 +21,9 @@ qa:
   - moderateQuestion:
 quiz:
   - getLeaderboard:
+report:
+  - getAnalytics:
+  - exportAnswersCsv:
 room:
   - createRoom:
   - previewRoom:

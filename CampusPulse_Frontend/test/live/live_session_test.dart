@@ -733,4 +733,91 @@ void main() {
     skip: _skip,
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  test(
+    'host analytics and the answers export come from the server',
+    () async {
+      final host = Device('host-report');
+      final ada = Device('ada-report');
+      final bob = Device('bob-report');
+      addTearDown(host.dispose);
+      addTearDown(ada.dispose);
+      addTearDown(bob.dispose);
+
+      final room = await host.live.createRoom('Report room', '');
+      host.read(currentRoomIdProvider.notifier).set(room.id);
+      await ada.live.joinRoom(room.code, 'Ada');
+      await bob.live.joinRoom(room.code, '=Bob');
+
+      final empty = await host.live.analytics(room.id);
+      expect(empty.fromServer, isTrue);
+      expect(empty.totalParticipants, 2);
+      expect(empty.isEmpty, isTrue);
+
+      final quiz = await host.live.launchPoll(
+        roomId: room.id,
+        question: 'Capital of France?',
+        options: ['Lyon', 'Paris'],
+        kind: PollKind.quiz,
+        correctOption: 1,
+      );
+      await until('ada sees quiz', () => ada.poll(quiz.id) != null);
+      expect(
+        await ada.live.submitVote(ada.poll(quiz.id)!, quiz.options[1].id),
+        VoteResult.accepted,
+      );
+      await host.live.revealResults(host.poll(quiz.id)!);
+      final words = await host.live.launchPoll(
+        roomId: room.id,
+        question: 'One word?',
+        options: const [],
+        kind: PollKind.wordCloud,
+      );
+      await until('bob sees words', () => bob.poll(words.id) != null);
+      expect(
+        await bob.live.submitText(bob.poll(words.id)!, 'Pizza, please'),
+        VoteResult.accepted,
+      );
+
+      final a = await host.live.analytics(room.id);
+      expect(a.fromServer, isTrue);
+      expect(a.totalParticipants, 2);
+      expect(a.activeParticipants, 2);
+      expect(a.totalPolls, 2);
+      expect(a.totalVotes, 2);
+      expect(a.pollStats.map((s) => s.poll.question), [
+        'Capital of France?',
+        'One word?',
+      ]);
+      expect(a.pollStats.map((s) => s.votes), [1, 1]);
+      // Each of the 2 people answered exactly 1 of the 2 polls.
+      expect(a.answersPerParticipant, [0, 2, 0]);
+
+      final f = await host.live.exportAnswers(room.id);
+      expect(f.rows, 2);
+      final lines = f.content.split('\r\n');
+      expect(lines.first, startsWith('room_id,room_code,poll_id,'));
+      expect(lines, hasLength(3));
+      expect(
+        lines[1],
+        contains(',quiz,Capital of France?,Ada,in_room,Paris,1,'),
+      );
+      // A nickname that a spreadsheet would run as a formula is defused,
+      // and the answer with a comma is quoted.
+      expect(lines[2], contains(",word_cloud,One word?,'=Bob,in_room,"));
+      expect(lines[2], contains('"pizza, please"'));
+
+      // Participants cannot read either.
+      await expectLater(
+        ada.live.analytics(room.id),
+        throwsLive(api.CampusPulseErrorCode.forbidden),
+      );
+      await expectLater(
+        ada.live.exportAnswers(room.id),
+        throwsLive(api.CampusPulseErrorCode.forbidden),
+      );
+    },
+    skip: _skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }

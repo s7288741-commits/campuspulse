@@ -1,0 +1,16 @@
+### Session analytics for the host, computed from stored rows only.
+class: RoomAnalytics
+fields:
+  roomId: int
+  ### Everyone who joined, including people the host removed.
+  joined: int
+  ### People the host removed (their earlier answers still count).
+  removed: int
+  ### People who answered at least one poll.
+  answeredAtLeastOne: int
+  ### Polls that were started (drafts are not counted).
+  polls: List<PollAnalytics>
+  ### Answers across all started polls (one per person per poll).
+  totalAnswers: int
+  ### Index n = number of people who answered exactly n of the started polls.
+  answersPerPerson: List<int>

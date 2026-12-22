@@ -1,0 +1,7 @@
+### A CSV file built by the server (RFC 4180, CRLF line ends, UTF-8).
+class: CsvFile
+fields:
+  fileName: String
+  content: String
+  ### Data rows, not counting the header.
+  rows: int

@@ -1,0 +1,14 @@
+### One started poll in [RoomAnalytics].
+class: PollAnalytics
+fields:
+  pollId: int
+  ### 1-based, in the order the polls were started.
+  number: int
+  question: String
+  kind: PollKind
+  status: PollStatus
+  ### People in the room when the poll started.
+  eligible: int
+  ### People who answered.
+  answered: int
+  startedAt: DateTime?

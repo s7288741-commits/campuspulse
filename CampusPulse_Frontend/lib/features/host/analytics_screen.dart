@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,6 +13,18 @@ import '../../domain/analytics.dart';
 import '../../state/insight_providers.dart';
 import 'export_sheet.dart';
 import 'host_room_scope.dart';
+
+/// Shown while the first figures load (never displayed as numbers).
+const _nothingYet = SessionAnalytics(
+  totalParticipants: 0,
+  activeParticipants: 0,
+  totalPolls: 0,
+  totalVotes: 0,
+  avgResponseRate: 0,
+  engagementRate: 0,
+  pollStats: [],
+  answersPerParticipant: [0],
+);
 
 /// Session analytics: totals, charts, a per-poll inspector and CSV export.
 class AnalyticsScreen extends ConsumerStatefulWidget {
@@ -30,7 +43,9 @@ class _AnalyticsState extends ConsumerState<AnalyticsScreen> {
     return HostRoomScope(
       roomId: widget.roomId,
       builder: (context, room) {
-        final a = ref.watch(sessionAnalyticsProvider(room.id));
+        final async = ref.watch(roomAnalyticsProvider(room.id));
+        final ready = async.hasValue;
+        final a = async.value ?? _nothingYet;
         final stats = a.pollStats;
         final selected = stats.isEmpty
             ? null
@@ -97,14 +112,26 @@ class _AnalyticsState extends ConsumerState<AnalyticsScreen> {
                 ),
                 const SizedBox(height: 22),
                 HostRoomTabs(roomId: room.id, current: 'analytics'),
-                const LocalOnlyNotice(feature: 'session analytics'),
                 const SizedBox(height: 20),
-                const InlineBanner(
-                  message: 'Demo data. These figures are calculated from this device\u2019s mock session. Real numbers will come from stored session data on the server.',
-                  icon: Icons.science_outlined,
+                InlineBanner(
+                  message: AppConfig.isLive
+                      ? 'Counted by the server from stored answers. The numbers update as people answer.'
+                      : 'Demo data. These figures are calculated from this device\u2019s mock session. Real numbers will come from stored session data on the server.',
+                  icon: AppConfig.isLive
+                      ? Icons.cloud_done_outlined
+                      : Icons.science_outlined,
                 ),
                 const SizedBox(height: 28),
-                if (a.isEmpty)
+                if (!ready && async.hasError)
+                  ErrorState(
+                    title: 'Analytics could not load',
+                    message: 'The server did not answer. Check your connection and try again.',
+                    onRetry: () =>
+                        ref.invalidate(serverAnalyticsProvider(room.id)),
+                  )
+                else if (!ready)
+                  const LoadingView(label: 'Counting answers on the server')
+                else if (a.isEmpty)
                   EmptyState(
                     icon: Icons.insights_outlined,
                     title: 'No polls to analyse yet',

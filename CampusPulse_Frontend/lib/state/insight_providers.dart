@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/config/app_config.dart';
+
 import '../data/models.dart';
 import '../domain/analytics.dart';
 import '../domain/engagement.dart';
+import 'live_session.dart';
 import 'qa_providers.dart';
 import 'session_providers.dart';
 
@@ -41,6 +44,35 @@ final sessionAnalyticsProvider = Provider.family<SessionAnalytics, String>((
     ballots: ref.watch(ballotsProvider),
   );
 });
+
+/// Live mode: analytics counted by the server. Fetched again when a poll
+/// of the room starts, changes status or gets an answer, or someone joins.
+final serverAnalyticsProvider = FutureProvider.autoDispose
+    .family<SessionAnalytics, String>((ref, roomId) {
+      ref.watch(
+        pollsProvider.select(
+          (polls) => [
+            for (final p in polls)
+              if (p.roomId == roomId && p.status != PollStatus.draft)
+                '${p.id}:${p.status.name}:${p.totalVotes}',
+          ].join(','),
+        ),
+      );
+      ref.watch(
+        participantsForRoomProvider(roomId).select((list) => list.length),
+      );
+      return ref.read(liveSessionProvider).analytics(roomId);
+    });
+
+/// What the analytics and export screens show: the server's numbers in
+/// live mode, this device's demo session otherwise.
+final roomAnalyticsProvider = Provider.autoDispose
+    .family<AsyncValue<SessionAnalytics>, String>((ref, roomId) {
+      if (!AppConfig.isLive) {
+        return AsyncData(ref.watch(sessionAnalyticsProvider(roomId)));
+      }
+      return ref.watch(serverAnalyticsProvider(roomId));
+    });
 
 /// The poll a per-poll view should default to: the live one, else the latest.
 final focusPollProvider = Provider.family<Poll?, String>((ref, roomId) {

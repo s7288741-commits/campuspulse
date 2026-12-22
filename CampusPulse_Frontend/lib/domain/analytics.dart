@@ -33,6 +33,7 @@ class SessionAnalytics {
     required this.engagementRate,
     required this.pollStats,
     required this.answersPerParticipant,
+    this.fromServer = false,
   });
 
   final int totalParticipants;
@@ -52,7 +53,51 @@ class SessionAnalytics {
   /// Index = number of polls answered (0..totalPolls); value = people.
   final List<int> answersPerParticipant;
 
+  /// True when every number came from the server's stored data (live
+  /// mode); false for figures computed on this device (demo mode).
+  final bool fromServer;
+
   bool get isEmpty => totalPolls == 0;
+}
+
+/// One started poll as the server counted it.
+typedef ServerPollCount = ({Poll poll, int answered, int eligible});
+
+/// Live mode: the server's counts in the shape the screens use. [polls]
+/// are in start order. Nothing is computed from this device's ballots,
+/// which in live mode only hold this device's own answers.
+SessionAnalytics analyticsFromServer({
+  required int joined,
+  required int answeredAtLeastOne,
+  required List<int> answersPerPerson,
+  required List<ServerPollCount> polls,
+}) {
+  final stats = [
+    for (var i = 0; i < polls.length; i++)
+      PollStat(
+        number: i + 1,
+        poll: polls[i].poll,
+        votes: polls[i].answered,
+        // As in [computeAnalytics]: never fewer eligible than answered.
+        eligible: polls[i].eligible > polls[i].answered
+            ? polls[i].eligible
+            : polls[i].answered,
+      ),
+  ];
+  final avg = stats.isEmpty
+      ? 0.0
+      : stats.fold<double>(0, (s, e) => s + e.responseRate) / stats.length;
+  return SessionAnalytics(
+    totalParticipants: joined,
+    activeParticipants: answeredAtLeastOne,
+    totalPolls: stats.length,
+    totalVotes: stats.fold(0, (s, e) => s + e.votes),
+    avgResponseRate: avg,
+    engagementRate: joined == 0 ? 0 : answeredAtLeastOne / joined,
+    pollStats: stats,
+    answersPerParticipant: answersPerPerson,
+    fromServer: true,
+  );
 }
 
 /// Computed only from the room's own participants, polls and ballots. No

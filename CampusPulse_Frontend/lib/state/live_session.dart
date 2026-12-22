@@ -9,6 +9,7 @@ import '../core/validation/validators.dart';
 import '../data/backend/credential_store.dart';
 import '../data/backend/live_mappers.dart';
 import '../data/models.dart';
+import '../domain/analytics.dart';
 import 'actions.dart';
 import 'qa_providers.dart';
 import 'session_providers.dart';
@@ -458,6 +459,47 @@ class LiveSession {
   Future<api.Leaderboard> leaderboard(String roomId) {
     final a = _need(roomId);
     return _call(() => client.quiz.getLeaderboard(a.code, a.token));
+  }
+
+  /// Host: session analytics counted by the server from stored rows.
+  /// Polls come back in start order, mapped onto the polls this device
+  /// already knows (question, options, kind), with the server's counts.
+  Future<SessionAnalytics> analytics(String roomId) async {
+    final a = _need(roomId);
+    final r = await _call(() => client.report.getAnalytics(a.code, a.token));
+    final known = {
+      for (final p in _ref.read(pollsProvider))
+        if (p.roomId == roomId) p.id: p,
+    };
+    return analyticsFromServer(
+      joined: r.joined,
+      answeredAtLeastOne: r.answeredAtLeastOne,
+      answersPerPerson: r.answersPerPerson,
+      polls: [
+        for (final p in r.polls)
+          (
+            poll:
+                known[LiveMappers.id(p.pollId)] ??
+                Poll(
+                  id: LiveMappers.id(p.pollId),
+                  roomId: roomId,
+                  question: p.question,
+                  options: const [],
+                  status: LiveMappers.pollStatus(p.status),
+                  createdAt: p.startedAt ?? DateTime.now(),
+                  kind: LiveMappers.kind(p.kind),
+                ),
+            answered: p.answered,
+            eligible: p.eligible,
+          ),
+      ],
+    );
+  }
+
+  /// Host: every answer in the room as a CSV file built by the server.
+  Future<api.CsvFile> exportAnswers(String roomId) {
+    final a = _need(roomId);
+    return _call(() => client.report.exportAnswersCsv(a.code, a.token));
   }
 
   /// Host: lock (no new joins) or unlock the room.

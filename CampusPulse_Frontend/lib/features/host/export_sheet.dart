@@ -1,14 +1,28 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/export/file_exporter.dart';
 import '../../data/models.dart';
+import '../../domain/analytics.dart';
 import '../../domain/csv_export.dart';
 import '../../domain/pdf_report.dart';
 import '../../state/insight_providers.dart';
+import '../../state/live_session.dart';
+
+const _emptyAnalytics = SessionAnalytics(
+  totalParticipants: 0,
+  activeParticipants: 0,
+  totalPolls: 0,
+  totalVotes: 0,
+  avgResponseRate: 0,
+  engagementRate: 0,
+  pollStats: [],
+  answersPerParticipant: [0],
+);
 
 Future<void> showExportSheet(BuildContext context, Room room) {
   return showModalBottomSheet<void>(
@@ -23,7 +37,7 @@ Future<void> showExportSheet(BuildContext context, Room room) {
   );
 }
 
-enum _Kind { analytics, summary, results, pdf }
+enum _Kind { answers, analytics, summary, results, pdf }
 
 /// Choose a dataset, preview the first rows, then download or copy it.
 class ExportSheet extends ConsumerStatefulWidget {
@@ -35,17 +49,52 @@ class ExportSheet extends ConsumerStatefulWidget {
 }
 
 class _ExportSheetState extends ConsumerState<ExportSheet> {
-  _Kind _kind = _Kind.analytics;
+  // Live mode starts on the full answers file, built by the server.
+  _Kind _kind = AppConfig.isLive ? _Kind.answers : _Kind.analytics;
   bool _busy = false;
   String? _message;
   bool _failed = false;
 
+  /// The server's answers file (live mode), loaded when that option is
+  /// chosen. Null while loading or after an error.
+  CsvFile? _answers;
+  bool _answersFailed = false;
+
   bool get _isPdf => _kind == _Kind.pdf;
 
-  CsvFile _build() {
-    final a = ref.read(sessionAnalyticsProvider(widget.room.id));
+  @override
+  void initState() {
+    super.initState();
+    if (_kind == _Kind.answers) _loadAnswers();
+  }
+
+  Future<void> _loadAnswers() async {
+    setState(() {
+      _answers = null;
+      _answersFailed = false;
+    });
+    try {
+      final f = await ref
+          .read(liveSessionProvider)
+          .exportAnswers(widget.room.id);
+      if (!mounted) return;
+      setState(
+        () => _answers = CsvFile(
+          name: f.fileName,
+          content: f.content,
+          rows: f.rows,
+        ),
+      );
+    } on LiveError {
+      if (mounted) setState(() => _answersFailed = true);
+    }
+  }
+
+  CsvFile _build(SessionAnalytics a) {
     final now = DateTime.now();
     return switch (_kind) {
+      _Kind.answers =>
+        _answers ?? const CsvFile(name: '', content: '', rows: 0),
       _Kind.analytics => CsvExport.sessionAnalytics(widget.room, a, now),
       _Kind.summary => CsvExport.sessionSummary(widget.room, a, now),
       _Kind.results => CsvExport.pollResults(widget.room, a.pollStats, now),
@@ -55,8 +104,11 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
 
   Future<void> _save() async {
     if (_busy) return;
-    final a = ref.read(sessionAnalyticsProvider(widget.room.id));
-    if (a.isEmpty) return;
+    final a = ref.read(roomAnalyticsProvider(widget.room.id)).value;
+    if (a == null) return;
+    if (_kind == _Kind.answers ? (_answers?.isEmpty ?? true) : a.isEmpty) {
+      return;
+    }
     setState(() {
       _busy = true;
       _message = null;
@@ -67,13 +119,14 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
       final pdf = await PdfReport.build(
         room: widget.room,
         analytics: a,
+        demo: !a.fromServer,
         date: DateTime.now(),
         slug: CsvExport.slug(widget.room.name),
       );
       fileName = pdf.name;
       outcome = await saveBytes(pdf.name, pdf.bytes, 'application/pdf');
     } else {
-      final file = _build();
+      final file = _build(a);
       fileName = file.name;
       outcome = await saveCsv(file);
     }
@@ -95,11 +148,19 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    // Rebuild when the session changes while the sheet is open.
-    ref.watch(sessionAnalyticsProvider(widget.room.id));
-    final analytics = ref.watch(sessionAnalyticsProvider(widget.room.id));
-    final file = _build();
-    final empty = _isPdf ? analytics.isEmpty : file.isEmpty;
+    // Rebuilds when the session changes while the sheet is open.
+    final async = ref.watch(roomAnalyticsProvider(widget.room.id));
+    final analytics = async.value;
+    final loading = _kind == _Kind.answers
+        ? _answers == null && !_answersFailed
+        : analytics == null && !async.hasError;
+    final failed = _kind == _Kind.answers
+        ? _answersFailed
+        : analytics == null && async.hasError;
+    final file = analytics == null && _kind != _Kind.answers
+        ? const CsvFile(name: '', content: '', rows: 0)
+        : _build(analytics ?? _emptyAnalytics);
+    final empty = _isPdf ? (analytics?.isEmpty ?? true) : file.isEmpty;
     final lines = file.content.isEmpty
         ? <String>[]
         : file.content.split('\r\n');
@@ -113,10 +174,13 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
         label: title,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => setState(() {
-            _kind = k;
-            _message = null;
-          }),
+          onTap: () {
+            setState(() {
+              _kind = k;
+              _message = null;
+            });
+            if (k == _Kind.answers && _answers == null) _loadAnswers();
+          },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.all(16),
@@ -175,6 +239,15 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
               style: AppText.body(),
             ),
             const SizedBox(height: 20),
+            if (AppConfig.isLive) ...[
+              option(
+                _Kind.answers,
+                'All answers',
+                'One row per answer: poll, type, nickname, answer, quiz points and times',
+                Icons.table_rows_outlined,
+              ),
+              const SizedBox(height: 10),
+            ],
             option(
               _Kind.analytics,
               'Session analytics',
@@ -203,10 +276,24 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
               Icons.picture_as_pdf_outlined,
             ),
             const SizedBox(height: 22),
-            if (empty)
-              const InlineBanner(
-                message:
-                    'Nothing to export yet. Run a poll first, then come back.',
+            if (loading)
+              const LoadingView(label: 'Building the file on the server')
+            else if (failed)
+              ErrorState(
+                compact: true,
+                title: 'The file could not be built',
+                message: 'The server did not answer. Check your connection and try again.',
+                onRetry: _kind == _Kind.answers
+                    ? _loadAnswers
+                    : () => ref.invalidate(
+                        serverAnalyticsProvider(widget.room.id),
+                      ),
+              )
+            else if (empty)
+              InlineBanner(
+                message: _kind == _Kind.answers
+                    ? 'No answers yet. They appear here once people answer a poll.'
+                    : 'Nothing to export yet. Run a poll first, then come back.',
                 icon: Icons.inbox_outlined,
               )
             else if (_isPdf) ...[
@@ -282,7 +369,9 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
             ],
             const SizedBox(height: 10),
             Text(
-              'Demo data is exported as is. Every file comes from this device\u2019s mock session.',
+              AppConfig.isLive
+                  ? 'Every file is built from the answers stored on the server.'
+                  : 'Demo data is exported as is. Every file comes from this device\u2019s mock session.',
               textAlign: TextAlign.center,
               style: AppText.caption(),
             ),

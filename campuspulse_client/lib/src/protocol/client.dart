@@ -25,6 +25,10 @@ import 'package:campuspulse_client/src/protocol/quiz/models/leaderboard.dart'
     as _i6g1qpee;
 import 'package:campuspulse_client/src/protocol/realtime/models/room_event.dart'
     as _ifzntme6;
+import 'package:campuspulse_client/src/protocol/report/models/csv_file.dart'
+    as _ifagvm5a;
+import 'package:campuspulse_client/src/protocol/report/models/room_analytics.dart'
+    as _ivi6vkzk;
 import 'package:campuspulse_client/src/protocol/results/models/poll_results.dart'
     as _i7fxvpef;
 import 'package:campuspulse_client/src/protocol/rooms/models/join_result.dart'
@@ -490,6 +494,49 @@ class EndpointQuiz extends _isc.EndpointRef {
   );
 }
 
+/// Host-only reports. Called from Flutter as `client.report.<method>(...)`.
+/// {@category Endpoint}
+class EndpointReport extends _isc.EndpointRef {
+  EndpointReport(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'report';
+
+  /// Session analytics from stored rows: who joined, who answered, and each
+  /// started poll's response rate.
+  ///
+  /// Errors: `roomNotFound`, `unauthorized`, `forbidden` (participant token).
+  _ida.Future<_ivi6vkzk.RoomAnalytics> getAnalytics(
+    String roomCode,
+    String hostToken,
+  ) => caller.callServerEndpoint<_ivi6vkzk.RoomAnalytics>(
+    'report',
+    'getAnalytics',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+    },
+  );
+
+  /// Every answer in the room as CSV, one row per answer: room id and
+  /// code, poll id, number and type, question, nickname, whether the
+  /// person is still in the room, the answer, quiz points (empty until a
+  /// quiz is revealed) and UTC timestamps.
+  ///
+  /// Errors: `roomNotFound`, `unauthorized`, `forbidden` (participant token).
+  _ida.Future<_ifagvm5a.CsvFile> exportAnswersCsv(
+    String roomCode,
+    String hostToken,
+  ) => caller.callServerEndpoint<_ifagvm5a.CsvFile>(
+    'report',
+    'exportAnswersCsv',
+    {
+      'roomCode': roomCode,
+      'hostToken': hostToken,
+    },
+  );
+}
+
 /// Room lifecycle. Called from Flutter as `client.room.<method>(...)`.
 ///
 /// Every method either returns its result or throws [CampusPulseException]
@@ -685,6 +732,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointQuiz quiz = EndpointQuiz(this);
 
+  late final EndpointReport report = EndpointReport(this);
+
   late final EndpointRoom room = EndpointRoom(this);
 
   @override
@@ -693,6 +742,7 @@ class Client extends _isc.ServerpodClientShared {
     'poll': poll,
     'qa': qa,
     'quiz': quiz,
+    'report': report,
     'room': room,
   };
 

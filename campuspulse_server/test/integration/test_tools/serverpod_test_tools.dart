@@ -31,6 +31,10 @@ import 'package:campuspulse_server/src/generated/quiz/models/leaderboard.dart'
     as _igf3td0h;
 import 'package:campuspulse_server/src/generated/realtime/models/room_event.dart'
     as _ivjyplr2;
+import 'package:campuspulse_server/src/generated/report/models/csv_file.dart'
+    as _ivtwm1wb;
+import 'package:campuspulse_server/src/generated/report/models/room_analytics.dart'
+    as _itq500m3;
 import 'package:campuspulse_server/src/generated/results/models/poll_results.dart'
     as _ie93xqhi;
 import 'package:campuspulse_server/src/generated/rooms/models/join_result.dart'
@@ -188,6 +192,8 @@ class TestEndpoints {
 
   late final _QuizEndpoint quiz;
 
+  late final _ReportEndpoint report;
+
   late final _RoomEndpoint room;
 }
 
@@ -211,6 +217,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     quiz = _QuizEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    report = _ReportEndpoint(
       endpoints,
       serializationManager,
     );
@@ -990,6 +1000,87 @@ class _QuizEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_igf3td0h.Leaderboard>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _ReportEndpoint {
+  _ReportEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_itq500m3.RoomAnalytics> getAnalytics(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'report',
+            method: 'getAnalytics',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'report',
+          methodName: 'getAnalytics',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_itq500m3.RoomAnalytics>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ivtwm1wb.CsvFile> exportAnswersCsv(
+    _ist.TestSessionBuilder sessionBuilder,
+    String roomCode,
+    String hostToken,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'report',
+            method: 'exportAnswersCsv',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'report',
+          methodName: 'exportAnswersCsv',
+          parameters: _ist.testObjectToJson({
+            'roomCode': roomCode,
+            'hostToken': hostToken,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ivtwm1wb.CsvFile>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
