@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:serverpod/serverpod.dart';
 
@@ -98,6 +99,13 @@ abstract final class RateLimit {
   /// looked up once per Host header. Used only to label the shape log.
   static final Set<String> _ownFront = {};
   static final Set<String> _lookedUp = {};
+  static String? _lastCaller;
+
+  /// Random per process, so the log shows how many instances serve calls.
+  static final String _instance = [
+    for (var i = 0; i < 4; i++)
+      'abcdefghijklmnopqrstuvwxyz'[Random().nextInt(26)],
+  ].join();
 
   static String? _address(Session session) {
     final request = session.request;
@@ -117,20 +125,23 @@ abstract final class RateLimit {
             .catchError((Object _) => _lookedUp.remove(host)),
       );
     }
-    if (_logged < 5 && _lookedUp.isNotEmpty && _ownFront.isNotEmpty) {
+    final picked = clientAddress(entries, socket);
+    final sameAsLast = picked == _lastCaller;
+    _lastCaller = picked;
+    if (_logged < 40 && _lookedUp.isNotEmpty && _ownFront.isNotEmpty) {
       // The header's shape only, never an address: confirms on a new host
       // which entries its proxies add.
       _logged++;
       String label(String e) =>
           _ownFront.contains(e) ? 'own-front' : addressKind(e);
-      final picked = clientAddress(entries, socket);
       stdout.writeln(
         'rate-limit address: X-Forwarded-For '
         '[${entries.map(label).join(', ')}], socket ${addressKind(socket)}, '
-        'caller is entry ${entries.indexOf(picked) + 1} (${label(picked)})',
+        'caller entry ${entries.indexOf(picked) + 1} ${label(picked)}, '
+        'instance $_instance, same caller as last ${sameAsLast ? 'yes' : 'no'}',
       );
     }
-    return clientAddress(entries, socket);
+    return picked;
   }
 
   /// The caller, from the X-Forwarded-For [entries] and the [socket]

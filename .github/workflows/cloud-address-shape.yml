@@ -2,7 +2,7 @@
 # server sees it ("public", "private", "google-lb"), to confirm the rate
 # limiter reads the caller's address correctly behind Serverpod Cloud's
 # proxies. The grep keeps only lowercase words, so no address can be
-# printed even if a log line held one.
+# printed even if a log line held one (digits only as an entry number).
 name: Cloud address shape
 
 on:
@@ -25,5 +25,5 @@ jobs:
           SERVERPOD_CLOUD_TOKEN: ${{secrets.SERVERPOD_CLOUD_TOKEN}}
         run: |
           scloud --no-analytics --non-interactive log 3h --project campuspulse-live --limit 5000 --raw \
-            | grep -oE 'rate-limit address: X-Forwarded-For \[[a-z, -]*\], socket [a-z-]+' \
-            | sort | uniq -c || echo "no shape lines found"
+            | grep -oE 'rate-limit address: X-Forwarded-For \[[a-z, -]*\], socket [a-z-]+(, caller entry [0-9]+ [a-z-]+, instance [a-z]{4}, same caller as last (yes|no))?' \
+            || echo "no shape lines found"
