@@ -20,6 +20,17 @@ jobs:
           flutter-version: '3.50.3'
       - name: Install the Serverpod Cloud CLI
         run: dart pub global activate serverpod_cloud_cli
+      - name: Deployment status
+        env:
+          SERVERPOD_CLOUD_TOKEN: ${{secrets.SERVERPOD_CLOUD_TOKEN}}
+        run: scloud --no-analytics --non-interactive status --project campuspulse-live
+      - name: How many records the window holds
+        env:
+          SERVERPOD_CLOUD_TOKEN: ${{secrets.SERVERPOD_CLOUD_TOKEN}}
+        run: |
+          scloud --no-analytics --non-interactive log 30m --project campuspulse-live --limit 5000 --raw > log.txt
+          echo "records: $(wc -l < log.txt), shape lines: $(grep -c 'rate-limit address' log.txt || true)"
+          rm log.txt
       - name: Shape lines from the last 30 minutes
         env:
           SERVERPOD_CLOUD_TOKEN: ${{secrets.SERVERPOD_CLOUD_TOKEN}}
