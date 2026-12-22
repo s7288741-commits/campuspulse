@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 
@@ -93,6 +94,11 @@ abstract final class RateLimit {
 
   static int _logged = 0;
 
+  /// Addresses this server's own hostname resolves to (its front door),
+  /// looked up once per Host header. Used only to label the shape log.
+  static final Set<String> _ownFront = {};
+  static final Set<String> _lookedUp = {};
+
   static String? _address(Session session) {
     final request = session.request;
     if (request == null) return null;
@@ -103,14 +109,25 @@ abstract final class RateLimit {
         for (final part in line.split(','))
           if (part.trim().isNotEmpty) part.trim(),
     ];
-    if (_logged < 5) {
+    final host = request.url.host;
+    if (host.isNotEmpty && _lookedUp.add(host)) {
+      unawaited(
+        InternetAddress.lookup(host)
+            .then((list) => _ownFront.addAll(list.map((a) => a.address)))
+            .catchError((Object _) => _lookedUp.remove(host)),
+      );
+    }
+    if (_logged < 5 && _lookedUp.isNotEmpty && _ownFront.isNotEmpty) {
       // The header's shape only, never an address: confirms on a new host
       // which entries its proxies add.
       _logged++;
+      String label(String e) =>
+          _ownFront.contains(e) ? 'own-front' : addressKind(e);
+      final picked = clientAddress(entries, socket);
       stdout.writeln(
         'rate-limit address: X-Forwarded-For '
-        '[${entries.map(addressKind).join(', ')}], '
-        'socket ${addressKind(socket)}',
+        '[${entries.map(label).join(', ')}], socket ${addressKind(socket)}, '
+        'caller is entry ${entries.indexOf(picked) + 1} (${label(picked)})',
       );
     }
     return clientAddress(entries, socket);
@@ -118,17 +135,30 @@ abstract final class RateLimit {
 
   /// The caller, from the X-Forwarded-For [entries] and the [socket]
   /// address. Each proxy appends the address it received from, so the list
-  /// is read from the right, past this server's own proxies (private
-  /// networks and Google's load balancers, which Serverpod Cloud runs on).
-  /// The first other address is the caller. Entries further left were
-  /// written by the caller and are never trusted. With no proxy in front,
-  /// the socket address is the caller.
+  /// is read from the right: past this platform's private hops and Google
+  /// front ends, then past the Google load balancer's own public address
+  /// (it appends `caller, its address`). The next entry is the caller.
+  /// Entries further left were written by the caller and are never
+  /// trusted. With no proxy in front, the socket address is the caller.
+  ///
+  /// Serverpod Cloud, as logged: [caller, own-front, google-lb, private].
   static String clientAddress(List<String> entries, String socket) {
     if (addressKind(socket) == 'public') return socket;
-    for (final e in entries.reversed) {
-      if (addressKind(e) == 'public') return e;
+    var i = entries.length - 1;
+    var behindGoogle = false;
+    while (i >= 0) {
+      final kind = addressKind(entries[i]);
+      if (kind == 'google-lb') {
+        behindGoogle = true;
+      } else if (kind != 'private') {
+        break;
+      }
+      i--;
     }
-    // Only proxy addresses seen (e.g. a local reverse proxy in tests).
+    // Google's load balancer adds its own address after the caller's.
+    if (behindGoogle && i >= 1) i--;
+    if (i >= 0 && addressKind(entries[i]) == 'public') return entries[i];
+    // Nothing usable (e.g. only private hops in a local setup).
     return entries.isNotEmpty ? entries.first : socket;
   }
 

@@ -95,21 +95,47 @@ void main() {
 
     test('one proxy that appends the caller', () {
       expect(who('203.0.113.7', '10.0.0.5'), '203.0.113.7');
+      // With no Google front end nothing extra is skipped, so a forged
+      // entry left of the caller is not picked.
+      expect(who('9.9.9.9, 203.0.113.7', '10.0.0.5'), '203.0.113.7');
+      expect(who('9.9.9.9, 203.0.113.7, 10.2.2.2', '10.0.0.5'), '203.0.113.7');
     });
 
-    test('caller, then a Google load balancer, then a private hop', () {
-      expect(who('203.0.113.7, 35.191.12.4', '169.254.1.1'), '203.0.113.7');
-      expect(who('203.0.113.7, 130.211.2.9', '10.0.0.5'), '203.0.113.7');
+    test('Serverpod Cloud: caller, load balancer, Google front end, hop', () {
+      // The shape the deployed server logged: [public, own-front,
+      // google-lb, private] with a private socket.
+      expect(
+        who('203.0.113.7, 34.117.25.54, 35.191.12.4, 169.254.8.1', '10.0.0.5'),
+        '203.0.113.7',
+      );
+      // Two different callers through the same load balancer stay apart.
+      expect(
+        who('198.51.100.9, 34.117.25.54, 35.191.12.4, 169.254.8.1', '10.0.0.5'),
+        '198.51.100.9',
+      );
     });
 
     test('forged entries on the left are never used', () {
       expect(
-        who('9.9.9.9, 8.8.8.8, 203.0.113.7, 35.191.0.1', '10.0.0.5'),
+        who(
+          '9.9.9.9, 8.8.8.8, 203.0.113.7, 34.117.25.54, 35.191.0.1, 10.1.1.1',
+          '10.0.0.5',
+        ),
         '203.0.113.7',
       );
-      // Forging a private or load-balancer address on the left changes
-      // nothing either: the proxy's own entry is to its right.
-      expect(who('10.1.1.1, 203.0.113.7', '10.0.0.5'), '203.0.113.7');
+      // A forged private or front-end address changes nothing either:
+      // everything the platform adds is to its right.
+      expect(
+        who(
+          '35.191.9.9, 10.1.1.1, 203.0.113.7, 34.117.25.54, 35.191.0.1',
+          '10.0.0.5',
+        ),
+        '203.0.113.7',
+      );
+    });
+
+    test('a lone entry before a Google front end is the caller', () {
+      expect(who('203.0.113.7, 35.191.12.4', '10.0.0.5'), '203.0.113.7');
     });
 
     test('address kinds', () {
