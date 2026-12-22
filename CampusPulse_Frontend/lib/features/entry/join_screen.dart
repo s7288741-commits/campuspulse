@@ -16,7 +16,10 @@ import '../../state/live_session.dart';
 import '../../state/session_providers.dart';
 
 class JoinScreen extends ConsumerStatefulWidget {
-  const JoinScreen({super.key});
+  const JoinScreen({super.key, this.linkedCode});
+
+  /// A room code from a QR or invite link: filled in and looked up at once.
+  final String? linkedCode;
 
   @override
   ConsumerState<JoinScreen> createState() => _JoinScreenState();
@@ -33,6 +36,13 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
     super.initState();
     // Coming back from the scanner or identity step keeps the typed code.
     _code.text = ref.read(pendingRoomCodeProvider) ?? '';
+    final linked = widget.linkedCode;
+    if (linked != null) {
+      _code.text = linked;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _continue();
+      });
+    }
   }
 
   @override

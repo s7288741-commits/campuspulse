@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../features/dev/foundation_gallery.dart';
 import '../../features/entry/host_entry_screen.dart';
 import '../../features/entry/identity_screen.dart';
+import '../utils/room_links.dart';
 import '../../features/entry/join_screen.dart';
 import '../../features/entry/landing_screen.dart';
 import '../../features/entry/scan_screen.dart';
@@ -104,7 +105,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Public / entry
       _screen(AppRoutes.landing, (_) => const LandingScreen()),
       _screen(AppRoutes.hostEntry, (_) => const HostEntryScreen()),
-      _screen(AppRoutes.join, (_) => const JoinScreen()),
+      // A QR or invite link opens /join?code=CODE: the code is read the
+      // same strict way as a scanned one, then looked up.
+      _screen(
+        AppRoutes.join,
+        (s) => JoinScreen(
+          linkedCode: RoomLinks.parseCode(s.uri.queryParameters['code']),
+        ),
+      ),
       _screen(AppRoutes.joinScan, (_) => const ScanScreen()),
       _screen(AppRoutes.joinIdentity, (_) => const IdentityScreen()),
 

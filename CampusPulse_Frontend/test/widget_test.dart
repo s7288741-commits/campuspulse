@@ -76,6 +76,47 @@ void main() {
       expect(RoomLinks.parseCode(null), isNull);
     });
 
+    test('web join links: what a phone camera can open', () {
+      final site = Uri.parse('https://campuspulse-live.serverpod.space/');
+      final link = RoomLinks.joinLink('GTH7K2', base: site);
+      expect(
+        link,
+        'https://campuspulse-live.serverpod.space/#/join?code=GTH7K2',
+      );
+      expect(RoomLinks.parseCode(link), 'GTH7K2');
+      // Any current page and query on the site is dropped.
+      expect(
+        RoomLinks.joinLink(
+          'GTH7K2',
+          base: Uri.parse('http://localhost:8082/?x=1#/host/room/4'),
+        ),
+        'http://localhost:8082/#/join?code=GTH7K2',
+      );
+      // Not on the web: the app link.
+      expect(
+        RoomLinks.joinLink('GTH7K2', base: Uri.parse('file:///app')),
+        'campuspulse://join/GTH7K2',
+      );
+    });
+
+    test('the scanner takes only the code, never anything else', () {
+      for (final bad in [
+        'https://evil.example/#/join?code=GTH7K2&next=x',
+        'https://evil.example/#/join?code=GTH7K',
+        'https://evil.example/#/host?code=GTH7K2',
+        'javascript:alert(1)#/join?code=GTH7K2',
+        'https://a b/#/join?code=GTH7K2',
+      ]) {
+        expect(RoomLinks.parseCode(bad), isNull, reason: bad);
+      }
+      // A well-formed link from any host yields only its code, which is
+      // then looked up on our own server.
+      expect(
+        RoomLinks.parseCode('https://other.example/#/join?code=gth7k2'),
+        'GTH7K2',
+      );
+    });
+
     test('new room starts empty and counts joiners', () {
       final c = ProviderContainer();
       addTearDown(c.dispose);
