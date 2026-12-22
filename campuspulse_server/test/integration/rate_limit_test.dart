@@ -133,19 +133,31 @@ void main() {
       expect(await Room.db.count(sessionBuilder.build()), before);
     });
 
-    test('a lecture hall of 200 people on one address can all join', () async {
-      final created = await room.createRoom(sessionBuilder, 'Big class');
-      final code = created.state.room.roomCode;
-      for (var i = 0; i < 200; i++) {
-        await room.previewRoom(sessionBuilder, code);
-        if (i < 100) await room.joinRoom(sessionBuilder, code, 'P$i');
-      }
-      // 200 previews + 100 joins = 300 = the per-minute ceiling.
-      await expectLater(
-        room.joinRoom(sessionBuilder, code, 'Late'),
-        throwsCp(CampusPulseErrorCode.rateLimited),
-      );
-    });
+    test(
+      'a 300-person lecture on one address can all preview and join',
+      () async {
+        final created = await room.createRoom(sessionBuilder, 'Big class');
+        final code = created.state.room.roomCode;
+        for (var i = 0; i < 300; i++) {
+          await room.previewRoom(sessionBuilder, code);
+          await room.joinRoom(sessionBuilder, code, 'P$i');
+        }
+        final state = await room.getRoomState(
+          sessionBuilder,
+          code,
+          created.hostToken,
+        );
+        expect(state.participants, hasLength(300));
+        // The rest of the budget, then the next call is refused.
+        for (var i = 600; i < Limits.joinRoom.limit; i++) {
+          await room.previewRoom(sessionBuilder, code);
+        }
+        await expectLater(
+          room.joinRoom(sessionBuilder, code, 'Late'),
+          throwsCp(CampusPulseErrorCode.rateLimited),
+        );
+      },
+    );
 
     test('answers are limited per participant, not per room', () async {
       final created = await room.createRoom(sessionBuilder, 'Votes');

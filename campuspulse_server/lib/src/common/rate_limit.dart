@@ -20,9 +20,10 @@ abstract final class Limits {
   /// Rooms created from one network address.
   static const createRoom = RateRule('create', 10, Duration(minutes: 10));
 
-  /// Room previews and joins from one network address. One lecture hall
-  /// behind a single NAT address joins well under this.
-  static const joinRoom = RateRule('join', 300, Duration(minutes: 1));
+  /// Room previews and joins from one network address. The app makes two
+  /// calls per person (preview, then join), so this lets about 600 people
+  /// a minute in through one campus Wi-Fi address, across all its rooms.
+  static const joinRoom = RateRule('join', 1200, Duration(minutes: 1));
 
   /// Votes and text answers per participant credential.
   static const answer = RateRule('answer', 30, Duration(minutes: 1));
