@@ -119,8 +119,7 @@ class _Completed extends ConsumerWidget {
                         const SizedBox(height: 10),
                         Text(
                           switch (votes[p.id]) {
-                            final id? =>
-                              'You: ${p.options.where((o) => o.id == id).firstOrNull?.label ?? '\u2014'}',
+                            final stored? => 'You: ${p.answerLabel(stored)}',
                             null => 'You didn\u2019t vote on this one',
                           },
                           style: AppText.sans(

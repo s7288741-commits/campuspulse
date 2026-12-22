@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -10,6 +11,7 @@ import '../../data/models.dart';
 import '../../domain/engagement.dart';
 import '../../state/insight_providers.dart';
 import '../../state/qa_providers.dart';
+import '../shared/quiz_leaderboard_panel.dart';
 import 'host_room_scope.dart';
 
 /// Host view of the session leaderboard.
@@ -29,6 +31,39 @@ class _State extends ConsumerState<HostLeaderboardScreen> {
     return HostRoomScope(
       roomId: widget.roomId,
       builder: (context, room) {
+        if (AppConfig.isLive) {
+          return PageFrame(
+            section: AppSection.host,
+            roomId: room.id,
+            showBack: true,
+            onBack: () => context.go(AppRoutes.hostRoom(room.id)),
+            maxWidth: 900,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 28, bottom: 56),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'QUIZ',
+                    style: AppText.label(color: AppColors.accent, spacing: 4),
+                  ),
+                  const SizedBox(height: 14),
+                  Text('Leaderboard', style: AppText.headline(context)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Everyone in the room sees this board. It shows points, '
+                    'never anyone\u2019s answers.',
+                    style: AppText.lead(context),
+                  ),
+                  const SizedBox(height: 22),
+                  HostRoomTabs(roomId: room.id, current: 'leaderboard'),
+                  const SizedBox(height: 24),
+                  QuizLeaderboardPanel(roomId: room.id),
+                ],
+              ),
+            ),
+          );
+        }
         final focus = ref.watch(focusPollProvider(room.id));
         final perPoll = _perPoll && focus != null;
         final entries = ref.watch(

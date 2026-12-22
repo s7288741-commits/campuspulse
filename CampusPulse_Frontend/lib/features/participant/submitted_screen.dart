@@ -92,7 +92,7 @@ class _SubmittedState extends ConsumerState<_Submitted> {
       _later(AppRoutes.participantResults(poll.id));
     }
 
-    final answer = poll.options.where((o) => o.id == answerId).firstOrNull;
+    final answer = poll.answerLabel(answerId);
     final closed = poll.status == PollStatus.closed;
 
     return ParticipantFrame(
@@ -166,10 +166,7 @@ class _SubmittedState extends ConsumerState<_Submitted> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          Text(
-                            answer?.label ?? '',
-                            style: AppText.serif(30, height: 1.1),
-                          ),
+                          Text(answer, style: AppText.serif(30, height: 1.1)),
                         ],
                       ),
                     ),

@@ -287,7 +287,22 @@ class _ActivePoll extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeader('Answer options'),
+          SectionHeader(
+            poll.kind == PollKind.choice ? 'Answer options' : poll.kind.label,
+          ),
+          if (poll.kind == PollKind.wordCloud)
+            Text(
+              'People answer with a word or a short phrase.',
+              style: AppText.body(),
+            ),
+          if (poll.kind == PollKind.multiChoice)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                'People can pick more than one.',
+                style: AppText.caption(),
+              ),
+            ),
           for (var i = 0; i < poll.options.length; i++)
             Padding(
               padding: EdgeInsets.only(
@@ -301,7 +316,10 @@ class _ActivePoll extends ConsumerWidget {
             ),
           const SizedBox(height: 14),
           Text(
-            'Counts stay hidden from participants until you reveal.',
+            poll.kind == PollKind.quiz
+                ? 'Counts and the right answer stay hidden from everyone '
+                      'until you reveal.'
+                : 'Counts stay hidden from participants until you reveal.',
             style: AppText.caption(),
           ),
         ],

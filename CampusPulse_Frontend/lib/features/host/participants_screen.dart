@@ -153,29 +153,36 @@ class _LockSwitchState extends ConsumerState<_LockSwitch> {
   @override
   Widget build(BuildContext context) {
     final locked = widget.room.locked;
-    return GlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      child: Row(
-        children: [
-          Icon(
-            locked ? Icons.lock_rounded : Icons.lock_open_rounded,
-            color: locked ? AppColors.accent : AppColors.textMuted,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              locked
-                  ? 'Room locked: no one new can join'
-                  : 'Room open: anyone with the code can join',
-              style: AppText.sans(14.5, color: AppColors.text),
+    final status = locked
+        ? 'Room locked: no one new can join'
+        : 'Room open: anyone with the code can join';
+    // One switch for assistive technology: the label, the state, what it
+    // means, and the action, all on the same node.
+    return Semantics(
+      label: 'Lock room',
+      value: status,
+      toggled: locked,
+      enabled: !_busy,
+      onTap: _busy ? null : () => _toggle(!locked),
+      excludeSemantics: true,
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              locked ? Icons.lock_rounded : Icons.lock_open_rounded,
+              color: locked ? AppColors.accent : AppColors.textMuted,
             ),
-          ),
-          Semantics(
-            label: 'Lock room',
-            toggled: locked,
-            child: Switch(value: locked, onChanged: _busy ? null : _toggle),
-          ),
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                status,
+                style: AppText.sans(14.5, color: AppColors.text),
+              ),
+            ),
+            Switch(value: locked, onChanged: _busy ? null : _toggle),
+          ],
+        ),
       ),
     );
   }

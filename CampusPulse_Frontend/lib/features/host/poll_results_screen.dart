@@ -249,7 +249,7 @@ class _Winner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tie = poll.leaders.length > 1;
+    final (label, figure) = winnerLabels(poll);
     return GlassCard(
       highlight: true,
       child: Row(
@@ -265,7 +265,7 @@ class _Winner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tie ? 'LEADING · TIED' : 'LEADING ANSWER',
+                  label,
                   style: AppText.label(color: AppColors.accent, size: 11),
                 ),
                 const SizedBox(height: 6),
@@ -282,13 +282,37 @@ class _Winner extends StatelessWidget {
               ],
             ),
           ),
-          Text(
-            percentLabel(poll.share(poll.leaders.first)),
-            style: AppText.code(28, weight: FontWeight.w300),
-          ),
+          if (figure != null)
+            Text(figure, style: AppText.code(28, weight: FontWeight.w300)),
         ],
       ),
     );
+  }
+}
+
+/// The small label and the figure on the headline card, per kind of poll.
+/// Never reads past the end of a list: a word cloud has no options, and a
+/// poll can have options but no votes.
+@visibleForTesting
+(String, String?) winnerLabels(Poll poll) {
+  switch (poll.kind) {
+    case PollKind.quiz:
+      final right = poll.correctOption;
+      if (right == null) return ('ANSWERS ARE HIDDEN', null);
+      return ('RIGHT ANSWER', '${percentLabel(poll.share(right))} right');
+    case PollKind.rating:
+      return ('AVERAGE RATING', null);
+    case PollKind.wordCloud:
+      if (poll.words.isEmpty) return ('TOP WORD', null);
+      return ('TOP WORD', plural(poll.words.first.count, 'person', 'people'));
+    case PollKind.choice:
+    case PollKind.multiChoice:
+      final leaders = poll.leaders;
+      if (leaders.isEmpty) return ('LEADING ANSWER', null);
+      return (
+        leaders.length > 1 ? 'LEADING · TIED' : 'LEADING ANSWER',
+        percentLabel(poll.share(leaders.first)),
+      );
   }
 }
 

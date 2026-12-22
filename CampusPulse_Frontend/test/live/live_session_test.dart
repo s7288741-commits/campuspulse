@@ -52,7 +52,14 @@ class Device {
   List<Question> questions(String roomId) =>
       read(roomQuestionsProvider(roomId));
 
-  void dispose() => container.dispose();
+  bool _disposed = false;
+
+  /// Safe to call twice (a test may "close" a device, then tear down).
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    container.dispose();
+  }
 }
 
 /// Waits until [check] holds (stream events arrive asynchronously).
@@ -570,6 +577,158 @@ void main() {
         throwsLive(api.CampusPulseErrorCode.forbidden),
         reason: 'participants have no host access',
       );
+    },
+    skip: _skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'every poll kind, quiz secrecy and the leaderboard',
+    () async {
+      final host = Device('host-kinds');
+      final ada = Device('ada-kinds');
+      final bob = Device('bob-kinds');
+      addTearDown(host.dispose);
+      addTearDown(ada.dispose);
+      addTearDown(bob.dispose);
+
+      final room = await host.live.createRoom('Kinds', '');
+      host.read(currentRoomIdProvider.notifier).set(room.id);
+      await ada.live.joinRoom(room.code, 'Ada');
+      await bob.live.joinRoom(room.code, 'Bob');
+      for (final d in [host, ada, bob]) {
+        await until(
+          '${d.name} connected',
+          () => d.read(liveLinkProvider) == LiveLink.connected,
+        );
+      }
+
+      Future<Poll> launch(
+        PollKind kind, {
+        List<String> options = const [],
+        int? correct,
+      }) async {
+        final p = await host.live.launchPoll(
+          roomId: room.id,
+          question: '${kind.label}?',
+          options: options,
+          kind: kind,
+          correctOption: correct,
+        );
+        await until('ada sees ${kind.name}', () => ada.poll(p.id) != null);
+        await until('bob sees ${kind.name}', () => bob.poll(p.id) != null);
+        expect(ada.poll(p.id)!.kind, kind);
+        return p;
+      }
+
+      // ---- Multiple answers ----------------------------------------------
+      final multi = await launch(
+        PollKind.multiChoice,
+        options: ['Tea', 'Coffee', 'Juice'],
+      );
+      final ids = [for (final o in multi.options) o.id];
+      expect(
+        await ada.live.submitChoices(ada.poll(multi.id)!, [ids[0], ids[2]]),
+        VoteResult.accepted,
+      );
+      expect(
+        await bob.live.submitChoices(bob.poll(multi.id)!, [ids[0]]),
+        VoteResult.accepted,
+      );
+      expect(
+        await ada.live.submitChoices(ada.poll(multi.id)!, [ids[1]]),
+        VoteResult.alreadyVoted,
+      );
+      await host.live.revealResults(host.poll(multi.id)!);
+      await until(
+        'ada sees multi results',
+        () => ada.poll(multi.id)!.status == PollStatus.revealed,
+      );
+      expect(ada.poll(multi.id)!.totalVotes, 2, reason: 'people, not picks');
+      expect(votes(ada.poll(multi.id)!), [2, 0, 1]);
+      expect(
+        ada
+            .poll(multi.id)!
+            .answerLabel(ada.read(submittedVotesProvider)[multi.id]!),
+        'Tea, Juice',
+      );
+
+      // ---- Rating ----------------------------------------------------------
+      final rating = await launch(PollKind.rating);
+      expect(rating.options.map((o) => o.label), ['1', '2', '3', '4', '5']);
+      await ada.live.submitVote(ada.poll(rating.id)!, rating.options[3].id);
+      await bob.live.submitVote(bob.poll(rating.id)!, rating.options[4].id);
+      await host.live.revealResults(host.poll(rating.id)!);
+      await until(
+        'bob sees the average',
+        () => bob.poll(rating.id)!.average != null,
+      );
+      expect(bob.poll(rating.id)!.average, 4.5);
+
+      // ---- Word cloud ------------------------------------------------------
+      final words = await launch(PollKind.wordCloud);
+      await ada.live.submitText(ada.poll(words.id)!, 'Pizza!');
+      await bob.live.submitText(bob.poll(words.id)!, '  pizza ');
+      try {
+        await ada.live.submitText(
+          ada.poll(words.id)!,
+          'way too many words here',
+        );
+        fail('the server must refuse a long answer');
+      } on LiveError catch (e) {
+        // Input is checked before anything is read from the database.
+        expect(e.code, api.CampusPulseErrorCode.invalidInput);
+        expect(e.message, contains('at most 3 words'));
+      }
+      await host.live.revealResults(host.poll(words.id)!);
+      await until(
+        'ada sees the words',
+        () => ada.poll(words.id)!.words.isNotEmpty,
+      );
+      expect(ada.poll(words.id)!.words.single.word, 'pizza');
+      expect(ada.poll(words.id)!.words.single.count, 2);
+
+      // ---- Quiz ------------------------------------------------------------
+      final q = await launch(
+        PollKind.quiz,
+        options: ['Lyon', 'Paris', 'Nice'],
+        correct: 1,
+      );
+      for (final d in [host, ada, bob]) {
+        expect(
+          d.poll(q.id)!.options.every((o) => o.isCorrect == null),
+          isTrue,
+          reason: '${d.name} must not know the answer before the reveal',
+        );
+      }
+      await ada.live.submitVote(ada.poll(q.id)!, q.options[1].id); // right
+      await bob.live.submitVote(bob.poll(q.id)!, q.options[0].id); // wrong
+      var board = await bob.live.leaderboard(room.id);
+      expect(board.revealedQuizzes, 0);
+      await host.live.revealResults(host.poll(q.id)!);
+      await until(
+        'bob learns the answer',
+        () => bob.poll(q.id)!.correctOption != null,
+      );
+      expect(bob.poll(q.id)!.correctOption!.label, 'Paris');
+      board = await bob.live.leaderboard(room.id);
+      expect(
+        [for (final e in board.entries) '${e.nickname}:${e.points}:${e.rank}'],
+        ['Ada:1:1', 'Bob:0:2'],
+      );
+
+      // ---- A reload remembers the answer ------------------------------------
+      final q2 = await launch(PollKind.multiChoice, options: ['X', 'Y']);
+      await ada.live.submitChoices(ada.poll(q2.id)!, [q2.options[1].id]);
+      ada.dispose();
+      final again = Device('ada-kinds'); // same device storage
+      addTearDown(again.dispose);
+      expect(await again.live.resume(room.code), room.id);
+      await until(
+        'the reloaded device knows it answered',
+        () => again.read(submittedVotesProvider)[q2.id] != null,
+      );
+      expect(again.read(submittedVotesProvider)[q2.id], q2.options[1].id);
     },
     skip: _skip,
     timeout: const Timeout(Duration(minutes: 2)),

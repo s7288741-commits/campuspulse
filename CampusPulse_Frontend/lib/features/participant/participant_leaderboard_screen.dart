@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -10,6 +11,7 @@ import '../../data/models.dart';
 import '../../domain/engagement.dart';
 import '../../state/insight_providers.dart';
 import '../../state/qa_providers.dart';
+import '../shared/quiz_leaderboard_panel.dart';
 import 'participant_scope.dart';
 import '../../core/utils/plural.dart';
 
@@ -44,6 +46,26 @@ class _BoardState extends ConsumerState<_Board> {
   Widget build(BuildContext context) {
     final room = widget.room;
     final me = widget.me;
+    if (AppConfig.isLive) {
+      return ParticipantFrame(
+        room: room,
+        me: me,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 20, bottom: 48),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (room.status != RoomStatus.ended)
+                ParticipantTabs(roomId: room.id, current: 'leaderboard'),
+              const SizedBox(height: 24),
+              Text('Leaderboard', style: AppText.headlineSm(context)),
+              const SizedBox(height: 20),
+              QuizLeaderboardPanel(roomId: room.id, meId: me.id),
+            ],
+          ),
+        ),
+      );
+    }
     final off = ref.watch(leaderboardOffProvider).contains(room.id);
     final focus = ref.watch(focusPollProvider(room.id));
     final perPoll = _perPoll && focus != null;

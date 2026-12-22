@@ -54,6 +54,24 @@ abstract final class Validators {
     return null;
   }
 
+  static const wordMaxLength = 30;
+  static final _edgePunctuation = RegExp(
+    r'^[\s.,;:!?"\x27()\[\]{}\u2018\u2019\u201C\u201D-]+|'
+    r'[\s.,;:!?"\x27()\[\]{}\u2018\u2019\u201C\u201D-]+$',
+  );
+
+  /// Word-cloud answer, checked the way the server checks it: a word or
+  /// phrase of at most 3 words and 30 characters.
+  static String? wordAnswer(String? v) {
+    final t = normalize(v ?? '').replaceAll(_edgePunctuation, '');
+    if (hasUnsafeChars(t)) return _unsafeMessage;
+    if (t.isEmpty) return 'Type a word or a short phrase first.';
+    if (t.length > wordMaxLength || t.split(' ').length > 3) {
+      return 'Keep it short: at most 3 words and $wordMaxLength characters.';
+    }
+    return null;
+  }
+
   static String? pollQuestion(String? v) {
     final t = (v ?? '').trim();
     if (hasUnsafeChars(t)) return _unsafeMessage;

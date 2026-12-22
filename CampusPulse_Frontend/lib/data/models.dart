@@ -8,6 +8,28 @@ enum RoomStatus { waiting, live, ended }
 
 enum PollStatus { draft, live, revealed, closed }
 
+/// What a poll asks for (decided by the host, enforced by the server).
+enum PollKind {
+  choice('Single choice'),
+  multiChoice('Multiple answers'),
+  rating('Rating scale'),
+  wordCloud('Word cloud'),
+  quiz('Quiz');
+
+  const PollKind(this.label);
+  final String label;
+
+  /// Answered by picking options (everything but the word cloud).
+  bool get hasOptions => this != PollKind.wordCloud;
+}
+
+/// How many people gave one word-cloud answer.
+class WordCount {
+  const WordCount(this.word, this.count);
+  final String word;
+  final int count;
+}
+
 class Room {
   const Room({
     required this.id,
@@ -71,16 +93,25 @@ class Participant {
 }
 
 class PollOption {
-  const PollOption({required this.id, required this.label, this.votes = 0});
+  const PollOption({
+    required this.id,
+    required this.label,
+    this.votes = 0,
+    this.isCorrect,
+  });
 
   final String id;
   final String label;
   final int votes;
 
+  /// Quiz only, and only after the reveal (the server sends nothing before).
+  final bool? isCorrect;
+
   PollOption copyWith({String? label, int? votes}) => PollOption(
     id: id,
     label: label ?? this.label,
     votes: votes ?? this.votes,
+    isCorrect: isCorrect,
   );
 }
 
@@ -95,7 +126,19 @@ class Poll {
     this.eligible = 0,
     this.timer,
     this.reportedTotal,
+    this.kind = PollKind.choice,
+    this.average,
+    this.words = const [],
   });
+
+  final PollKind kind;
+
+  /// Rating polls: mean answer, once the viewer may see results.
+  final double? average;
+
+  /// Word-cloud polls: the most given answers, once the viewer may see
+  /// results (most first).
+  final List<WordCount> words;
 
   final String id;
   final String roomId;
@@ -114,7 +157,12 @@ class Poll {
   /// (participants before the reveal see only "N votes in"). Null locally.
   final int? reportedTotal;
 
+  /// People who answered. In a multiChoice poll one person can count for
+  /// several options, so only the server's number is used there.
   int get totalVotes {
+    if (kind == PollKind.multiChoice || kind == PollKind.wordCloud) {
+      return reportedTotal ?? 0;
+    }
     final counted = options.fold(0, (sum, o) => sum + o.votes);
     final reported = reportedTotal ?? 0;
     return reported > counted ? reported : counted;
@@ -122,13 +170,13 @@ class Poll {
 
   /// The option with the most votes, or null while nobody has voted.
   PollOption? get leading {
-    if (totalVotes == 0) return null;
+    if (totalVotes == 0 || options.isEmpty) return null;
     return options.reduce((a, b) => b.votes > a.votes ? b : a);
   }
 
   /// All options tied for the most votes (empty while nobody has voted).
   List<PollOption> get leaders {
-    if (totalVotes == 0) return const [];
+    if (totalVotes == 0 || options.isEmpty) return const [];
     final top = options.map((o) => o.votes).reduce((a, b) => a > b ? a : b);
     return [
       for (final o in options)
@@ -142,7 +190,27 @@ class Poll {
     return base == 0 ? 0 : totalVotes / base;
   }
 
-  /// Share of votes for [option], 0..1.
+  /// Readable form of an answer this device stored for this poll: the
+  /// option label(s), or the words typed for a word cloud.
+  String answerLabel(String stored) {
+    if (kind == PollKind.wordCloud) return '\u201c$stored\u201d';
+    final ids = stored.split(',');
+    return [
+      for (final o in options)
+        if (ids.contains(o.id)) o.label,
+    ].join(', ');
+  }
+
+  /// The right answer of a revealed quiz, or null.
+  PollOption? get correctOption {
+    for (final o in options) {
+      if (o.isCorrect ?? false) return o;
+    }
+    return null;
+  }
+
+  /// Share of votes for [option], 0..1. In a multiChoice poll: share of
+  /// the people who answered (the shares can add up to more than 1).
   double share(PollOption option) =>
       totalVotes == 0 ? 0 : option.votes / totalVotes;
 
@@ -152,6 +220,8 @@ class Poll {
     PollTimer? timer,
     bool clearTimer = false,
     int? reportedTotal,
+    double? average,
+    List<WordCount>? words,
   }) => Poll(
     id: id,
     roomId: roomId,
@@ -162,6 +232,9 @@ class Poll {
     eligible: eligible,
     timer: clearTimer ? null : (timer ?? this.timer),
     reportedTotal: reportedTotal ?? this.reportedTotal,
+    kind: kind,
+    average: average ?? this.average,
+    words: words ?? this.words,
   );
 }
 
