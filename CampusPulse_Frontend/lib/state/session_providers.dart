@@ -463,6 +463,13 @@ final removedRoomsProvider =
       RemovedRoomsNotifier.new,
     );
 
+/// Live mode: rooms whose credential the server no longer accepts on this
+/// device (unknown token or room gone). The room stream stops for good.
+final expiredRoomsProvider =
+    NotifierProvider<RemovedRoomsNotifier, Set<String>>(
+      RemovedRoomsNotifier.new,
+    );
+
 /// Live mode: whether this device's room stream is connected.
 enum LiveLink { offline, connecting, connected }
 

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/config/app_config.dart';
 import 'core/router/app_router.dart';
+import 'core/widgets/connection_banner.dart';
 import 'data/mock/mock_simulation.dart';
 import 'core/theme/app_theme.dart';
 import 'state/live_session.dart';
@@ -23,8 +24,9 @@ class CampusPulseApp extends ConsumerWidget {
       routerConfig: ref.watch(routerProvider),
       scrollBehavior: const _AppScrollBehavior(),
       // The simulated audience only exists with sample data.
-      builder: (context, child) =>
-          AppConfig.isLive ? child! : MockSimulation(child: child!),
+      builder: (context, child) => AppConfig.isLive
+          ? ConnectionBanner(child: child!)
+          : MockSimulation(child: child!),
     );
   }
 }

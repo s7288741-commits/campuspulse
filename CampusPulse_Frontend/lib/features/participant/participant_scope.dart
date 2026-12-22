@@ -101,6 +101,26 @@ class _ParticipantScopeState extends ConsumerState<ParticipantScope> {
       );
     }
 
+    if (ref.watch(expiredRoomsProvider).contains(widget.roomId)) {
+      return PageFrame(
+        section: AppSection.participant,
+        maxWidth: 520,
+        child: StatusPanel(
+          icon: Icons.key_off_outlined,
+          title: 'Your session for this room has ended',
+          message:
+              'The server no longer recognises this device in the room. '
+              'Join again with the room code to keep taking part.',
+          actions: [
+            PrimaryButton(
+              label: 'Join again',
+              onPressed: () => context.go(AppRoutes.join),
+            ),
+          ],
+        ),
+      );
+    }
+
     // Only a participant who joined *this* room may see its screens.
     // After a reload or a leave, the session is gone.
     if (me == null || me.roomId != room.id) {

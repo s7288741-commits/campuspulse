@@ -627,6 +627,8 @@ class LiveSession {
             error.code == api.CampusPulseErrorCode.participantRemoved)) {
       if (error.code == api.CampusPulseErrorCode.participantRemoved) {
         _markRemoved(roomId);
+      } else {
+        _ref.read(expiredRoomsProvider.notifier).add(roomId);
       }
       return; // the credential is no longer valid: do not retry
     }

@@ -61,7 +61,15 @@ final serverAnalyticsProvider = FutureProvider.autoDispose
       ref.watch(
         participantsForRoomProvider(roomId).select((list) => list.length),
       );
-      return ref.read(liveSessionProvider).analytics(roomId);
+      // A burst of votes changes the key many times a second; each change
+      // restarts this provider, so only the last one, after a short quiet
+      // moment, reaches the server (which also rate-limits).
+      var cancelled = false;
+      ref.onDispose(() => cancelled = true);
+      return Future<void>.delayed(const Duration(milliseconds: 600)).then((_) {
+        if (cancelled) throw StateError('superseded');
+        return ref.read(liveSessionProvider).analytics(roomId);
+      });
     });
 
 /// What the analytics and export screens show: the server's numbers in

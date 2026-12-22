@@ -54,6 +54,26 @@ class _HostRoomScopeState extends ConsumerState<HostRoomScope> {
         ),
       );
     }
+    if (ref.watch(expiredRoomsProvider).contains(widget.roomId)) {
+      return PageFrame(
+        section: AppSection.host,
+        maxWidth: 560,
+        child: StatusPanel(
+          icon: Icons.key_off_outlined,
+          title: 'This device can no longer host this room',
+          message:
+              'The server did not accept this device\u2019s host key for '
+              'the room. Open a room you host from your dashboard, or '
+              'create a new one.',
+          actions: [
+            PrimaryButton(
+              label: 'Back to host home',
+              onPressed: () => context.go(AppRoutes.hostHome),
+            ),
+          ],
+        ),
+      );
+    }
     return widget.builder(context, room);
   }
 }

@@ -1,5 +1,6 @@
 import 'package:serverpod/serverpod.dart';
 
+import '../common/rate_limit.dart';
 import '../generated/protocol.dart';
 import 'report_service.dart';
 
@@ -13,7 +14,10 @@ class ReportEndpoint extends Endpoint {
     Session session,
     String roomCode,
     String hostToken,
-  ) => ReportService.analytics(session, roomCode, hostToken);
+  ) {
+    RateLimit.byToken(session, Limits.report, hostToken);
+    return ReportService.analytics(session, roomCode, hostToken);
+  }
 
   /// Every answer in the room as CSV, one row per answer: room id and
   /// code, poll id, number and type, question, nickname, whether the
@@ -25,5 +29,8 @@ class ReportEndpoint extends Endpoint {
     Session session,
     String roomCode,
     String hostToken,
-  ) => ReportService.answersCsv(session, roomCode, hostToken);
+  ) {
+    RateLimit.byToken(session, Limits.report, hostToken);
+    return ReportService.answersCsv(session, roomCode, hostToken);
+  }
 }

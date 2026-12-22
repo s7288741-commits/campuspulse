@@ -1,5 +1,6 @@
 import 'package:serverpod/serverpod.dart';
 
+import '../common/rate_limit.dart';
 import '../generated/protocol.dart';
 import 'quiz_service.dart';
 
@@ -14,5 +15,8 @@ class QuizEndpoint extends Endpoint {
     Session session,
     String roomCode,
     String token,
-  ) => QuizService.leaderboard(session, roomCode, token);
+  ) {
+    RateLimit.byToken(session, Limits.read, token);
+    return QuizService.leaderboard(session, roomCode, token);
+  }
 }

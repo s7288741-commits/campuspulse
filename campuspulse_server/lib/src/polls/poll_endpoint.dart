@@ -1,5 +1,6 @@
 import 'package:serverpod/serverpod.dart';
 
+import '../common/rate_limit.dart';
 import '../generated/protocol.dart';
 import '../votes/vote_service.dart';
 import 'poll_service.dart';
@@ -30,17 +31,20 @@ class PollEndpoint extends Endpoint {
     int? correctOption,
     int? ratingMin,
     int? ratingMax,
-  }) => PollService.create(
-    session,
-    roomCode,
-    hostToken,
-    question,
-    options,
-    kind: kind,
-    correctOption: correctOption,
-    ratingMin: ratingMin,
-    ratingMax: ratingMax,
-  );
+  }) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.create(
+      session,
+      roomCode,
+      hostToken,
+      question,
+      options,
+      kind: kind,
+      correctOption: correctOption,
+      ratingMin: ratingMin,
+      ratingMax: ratingMax,
+    );
+  }
 
   /// Host starts a draft poll: it becomes `active` and the room `live`.
   /// One poll runs at a time: a poll that is still running is closed first
@@ -58,13 +62,16 @@ class PollEndpoint extends Endpoint {
     String hostToken,
     int pollId, {
     int? durationSeconds,
-  }) => PollService.start(
-    session,
-    roomCode,
-    hostToken,
-    pollId,
-    durationSeconds: durationSeconds,
-  );
+  }) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.start(
+      session,
+      roomCode,
+      hostToken,
+      pollId,
+      durationSeconds: durationSeconds,
+    );
+  }
 
   /// Host moves on to the next saved draft (the oldest one) after
   /// [afterPollId], which must already have been started. The poll still
@@ -83,13 +90,16 @@ class PollEndpoint extends Endpoint {
     String hostToken,
     int afterPollId, {
     int? durationSeconds,
-  }) => PollService.startNext(
-    session,
-    roomCode,
-    hostToken,
-    afterPollId,
-    durationSeconds: durationSeconds,
-  );
+  }) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.startNext(
+      session,
+      roomCode,
+      hostToken,
+      afterPollId,
+      durationSeconds: durationSeconds,
+    );
+  }
 
   /// Host creates and starts a poll in one step (createPoll + startPoll in
   /// one transaction). Same input rules and errors as those two.
@@ -104,18 +114,21 @@ class PollEndpoint extends Endpoint {
     int? correctOption,
     int? ratingMin,
     int? ratingMax,
-  }) => PollService.launch(
-    session,
-    roomCode,
-    hostToken,
-    question,
-    options,
-    durationSeconds: durationSeconds,
-    kind: kind,
-    correctOption: correctOption,
-    ratingMin: ratingMin,
-    ratingMax: ratingMax,
-  );
+  }) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.launch(
+      session,
+      roomCode,
+      hostToken,
+      question,
+      options,
+      durationSeconds: durationSeconds,
+      kind: kind,
+      correctOption: correctOption,
+      ratingMin: ratingMin,
+      ratingMax: ratingMax,
+    );
+  }
 
   /// Host stops voting without revealing: `active` -> `closed`. Results stay
   /// hidden from participants until [revealResults]. Calling it again on a
@@ -128,7 +141,10 @@ class PollEndpoint extends Endpoint {
     String roomCode,
     String hostToken,
     int pollId,
-  ) => PollService.end(session, roomCode, hostToken, pollId);
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.end(session, roomCode, hostToken, pollId);
+  }
 
   /// Host pauses the running timer; votes get `votingPaused` until resumed.
   ///
@@ -139,7 +155,10 @@ class PollEndpoint extends Endpoint {
     String roomCode,
     String hostToken,
     int pollId,
-  ) => PollService.pauseTimer(session, roomCode, hostToken, pollId);
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.pauseTimer(session, roomCode, hostToken, pollId);
+  }
 
   /// Host resumes a paused timer with the time that was left.
   ///
@@ -149,7 +168,10 @@ class PollEndpoint extends Endpoint {
     String roomCode,
     String hostToken,
     int pollId,
-  ) => PollService.resumeTimer(session, roomCode, hostToken, pollId);
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.resumeTimer(session, roomCode, hostToken, pollId);
+  }
 
   /// Host adds a timer (10-3600 seconds, starting now) to a running poll
   /// that has none.
@@ -162,13 +184,16 @@ class PollEndpoint extends Endpoint {
     String hostToken,
     int pollId,
     int durationSeconds,
-  ) => PollService.startTimer(
-    session,
-    roomCode,
-    hostToken,
-    pollId,
-    durationSeconds,
-  );
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.startTimer(
+      session,
+      roomCode,
+      hostToken,
+      pollId,
+      durationSeconds,
+    );
+  }
 
   /// Participant casts their single vote in an active choice, rating or
   /// quiz poll (a quiz answer is not told whether it is right).
@@ -187,13 +212,16 @@ class PollEndpoint extends Endpoint {
     String participantToken,
     int pollId,
     int optionId,
-  ) => VoteService.submit(
-    session,
-    roomCode,
-    participantToken,
-    pollId,
-    optionId,
-  );
+  ) {
+    RateLimit.byToken(session, Limits.answer, participantToken);
+    return VoteService.submit(
+      session,
+      roomCode,
+      participantToken,
+      pollId,
+      optionId,
+    );
+  }
 
   /// Participant answers a multiChoice poll with one or more options. Same
   /// rules as [submitVote]: one answer per person, which cannot be changed.
@@ -206,13 +234,16 @@ class PollEndpoint extends Endpoint {
     String participantToken,
     int pollId,
     List<int> optionIds,
-  ) => VoteService.submitChoices(
-    session,
-    roomCode,
-    participantToken,
-    pollId,
-    optionIds,
-  );
+  ) {
+    RateLimit.byToken(session, Limits.answer, participantToken);
+    return VoteService.submitChoices(
+      session,
+      roomCode,
+      participantToken,
+      pollId,
+      optionIds,
+    );
+  }
 
   /// Participant answers a wordCloud poll with a short text: at most 3
   /// words and 30 characters. It is stored normalised (lower case, single
@@ -227,13 +258,16 @@ class PollEndpoint extends Endpoint {
     String participantToken,
     int pollId,
     String text,
-  ) => VoteService.submitText(
-    session,
-    roomCode,
-    participantToken,
-    pollId,
-    text,
-  );
+  ) {
+    RateLimit.byToken(session, Limits.answer, participantToken);
+    return VoteService.submitText(
+      session,
+      roomCode,
+      participantToken,
+      pollId,
+      text,
+    );
+  }
 
   /// Host reveals the results of an active or closed poll. Voting ends at
   /// once: votes still in progress are counted, later ones get
@@ -250,7 +284,10 @@ class PollEndpoint extends Endpoint {
     String roomCode,
     String hostToken,
     int pollId,
-  ) => PollService.reveal(session, roomCode, hostToken, pollId);
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.reveal(session, roomCode, hostToken, pollId);
+  }
 
   /// Results of one poll in this room: option counts, total, percentages.
   ///
@@ -264,5 +301,8 @@ class PollEndpoint extends Endpoint {
     String roomCode,
     String token,
     int pollId,
-  ) => PollService.results(session, roomCode, token, pollId);
+  ) {
+    RateLimit.byToken(session, Limits.read, token);
+    return PollService.results(session, roomCode, token, pollId);
+  }
 }

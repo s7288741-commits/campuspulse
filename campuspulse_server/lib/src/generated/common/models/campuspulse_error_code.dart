@@ -84,7 +84,11 @@ enum CampusPulseErrorCode implements _is.SerializableModel {
   participantNotFound,
 
   /// "Next poll" was asked for, but the host has no saved draft left.
-  noNextPoll;
+  noNextPoll,
+
+  /// Too many requests from this device or connection in a short time.
+  /// The message says how many seconds to wait.
+  rateLimited;
 
   static CampusPulseErrorCode fromJson(String name) {
     switch (name) {
@@ -136,6 +140,8 @@ enum CampusPulseErrorCode implements _is.SerializableModel {
         return CampusPulseErrorCode.participantNotFound;
       case 'noNextPoll':
         return CampusPulseErrorCode.noNextPoll;
+      case 'rateLimited':
+        return CampusPulseErrorCode.rateLimited;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "CampusPulseErrorCode"',

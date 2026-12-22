@@ -1,5 +1,6 @@
 import 'package:serverpod/serverpod.dart';
 
+import '../common/rate_limit.dart';
 import '../generated/protocol.dart';
 import 'room_service.dart';
 
@@ -22,14 +23,19 @@ class RoomEndpoint extends Endpoint {
     Session session,
     String roomName, {
     String? description,
-  }) => RoomService.create(session, roomName, description: description);
+  }) {
+    RateLimit.byAddress(session, Limits.createRoom);
+    return RoomService.create(session, roomName, description: description);
+  }
 
   /// Public facts about a room (name, status) for the join screen, before
   /// joining. No credential needed: the code is the invitation.
   ///
   /// Errors: `invalidInput` (code format), `roomNotFound`.
-  Future<RoomInfo> previewRoom(Session session, String roomCode) =>
-      RoomService.preview(session, roomCode);
+  Future<RoomInfo> previewRoom(Session session, String roomCode) {
+    RateLimit.byAddress(session, Limits.joinRoom);
+    return RoomService.preview(session, roomCode);
+  }
 
   /// Joins a room as a participant. The room code acts as the invitation.
   ///
@@ -41,7 +47,10 @@ class RoomEndpoint extends Endpoint {
     Session session,
     String roomCode,
     String nickname,
-  ) => RoomService.join(session, roomCode, nickname);
+  ) {
+    RateLimit.byAddress(session, Limits.joinRoom);
+    return RoomService.join(session, roomCode, nickname);
+  }
 
   /// Current room state from the database, for the host or a participant.
   /// Call it on app start, after reconnecting, and after joining late.
@@ -51,7 +60,10 @@ class RoomEndpoint extends Endpoint {
     Session session,
     String roomCode,
     String token,
-  ) => RoomService.getState(session, roomCode, token);
+  ) {
+    RateLimit.byToken(session, Limits.read, token);
+    return RoomService.getState(session, roomCode, token);
+  }
 
   /// Host ends the room. Any active poll is closed and revealed; no further
   /// joins, polls or votes are accepted. Calling it again is harmless.
@@ -63,7 +75,10 @@ class RoomEndpoint extends Endpoint {
     Session session,
     String roomCode,
     String hostToken,
-  ) => RoomService.end(session, roomCode, hostToken);
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return RoomService.end(session, roomCode, hostToken);
+  }
 
   /// Live updates for a room, for the host or a participant.
   ///
@@ -83,7 +98,10 @@ class RoomEndpoint extends Endpoint {
     String roomCode,
     String hostToken,
     bool locked,
-  ) => RoomService.setLock(session, roomCode, hostToken, locked);
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return RoomService.setLock(session, roomCode, hostToken, locked);
+  }
 
   /// Host only: remove a participant. Their token stops working (calls get
   /// `participantRemoved`), their stream closes, earlier votes stay counted.
@@ -94,12 +112,15 @@ class RoomEndpoint extends Endpoint {
     String roomCode,
     String hostToken,
     int participantId,
-  ) => RoomService.removeParticipant(
-    session,
-    roomCode,
-    hostToken,
-    participantId,
-  );
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return RoomService.removeParticipant(
+      session,
+      roomCode,
+      hostToken,
+      participantId,
+    );
+  }
 
   Stream<RoomEvent> streamRoom(
     Session session,

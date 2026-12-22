@@ -51,3 +51,6 @@ values:
   - participantNotFound
   ### "Next poll" was asked for, but the host has no saved draft left.
   - noNextPoll
+  ### Too many requests from this device or connection in a short time.
+  ### The message says how many seconds to wait.
+  - rateLimited

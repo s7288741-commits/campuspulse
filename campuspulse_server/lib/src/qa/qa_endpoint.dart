@@ -1,5 +1,6 @@
 import 'package:serverpod/serverpod.dart';
 
+import '../common/rate_limit.dart';
 import '../generated/protocol.dart';
 import 'qa_service.dart';
 
@@ -16,7 +17,10 @@ class QaEndpoint extends Endpoint {
     String roomCode,
     String participantToken,
     String text,
-  ) => QaService.submit(session, roomCode, participantToken, text);
+  ) {
+    RateLimit.byToken(session, Limits.question, participantToken);
+    return QaService.submit(session, roomCode, participantToken, text);
+  }
 
   /// Questions the caller may see: the host sees all; a participant sees
   /// approved and answered questions plus their own. Pinned first, then most
@@ -27,7 +31,10 @@ class QaEndpoint extends Endpoint {
     Session session,
     String roomCode,
     String token,
-  ) => QaService.list(session, roomCode, token);
+  ) {
+    RateLimit.byToken(session, Limits.read, token);
+    return QaService.list(session, roomCode, token);
+  }
 
   /// Participant upvotes a public question of someone else, once.
   ///
@@ -39,7 +46,10 @@ class QaEndpoint extends Endpoint {
     String roomCode,
     String participantToken,
     int questionId,
-  ) => QaService.upvote(session, roomCode, participantToken, questionId);
+  ) {
+    RateLimit.byToken(session, Limits.question, participantToken);
+    return QaService.upvote(session, roomCode, participantToken, questionId);
+  }
 
   /// Host moderates a question. See [QuestionAction] for what is allowed.
   ///
@@ -51,5 +61,8 @@ class QaEndpoint extends Endpoint {
     String hostToken,
     int questionId,
     QuestionAction action,
-  ) => QaService.moderate(session, roomCode, hostToken, questionId, action);
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return QaService.moderate(session, roomCode, hostToken, questionId, action);
+  }
 }
