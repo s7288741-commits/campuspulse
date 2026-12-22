@@ -33,6 +33,11 @@ Anything else (network down, server bug) arrives as a generic client exception: 
 | `votingClosed` | The poll stopped taking votes (host closed it, timer ran out, or revealed) |
 | `votingPaused` | The poll's timer is paused; try again after resume |
 | `questionNotFound`, `duplicateQuestion`, `tooManyPending`, `alreadyUpvoted`, `ownQuestion`, `pinLimitReached`, `invalidModeration` | Q&A errors (see the qa endpoint) |
+| `roomLocked` | The host locked the room: no new participants |
+| `participantRemoved` | The host removed this participant (their calls and stream stop) |
+| `participantNotFound` | No participant with that id in this room |
+| `noNextPoll` | "Next poll" asked for, but no saved poll is left |
+| `rateLimited` | Too many calls in a short time; `message` says how many seconds to wait |
 
 Text input everywhere (room names, nicknames, questions, options) refuses control characters,
 zero-width characters and text-direction overrides (`invalidInput`).
@@ -253,6 +258,46 @@ Works in an ended room. Errors: `roomNotFound`, `unauthorized`.
 Anything else: `invalidModeration`. Other errors: `questionNotFound`, `roomEnded`, `unauthorized`, `forbidden`.
 Stream: host and author get `questionChanged`; others get `questionChanged` if the question is public, or
 `questionRemoved` if it was public and no longer is.
+
+## Added in the completion pass
+
+### room
+- `setRoomLock(String roomCode, String hostToken, bool locked) → RoomInfo` ✅ host only.
+  Errors: `roomNotFound`, `roomEnded`, `unauthorized`, `forbidden`.
+- `removeParticipant(String roomCode, String hostToken, int participantId) → RoomState` ✅ host only.
+  If the person had not answered the live poll, that poll's eligible count drops by one.
+  Errors: `participantNotFound`, `unauthorized`, `forbidden`.
+
+### poll
+- `createPoll` / `launchPoll` take `{PollKind? kind, int? correctOption, int? ratingMin, int? ratingMax}` ✅
+  `choice` (default) and `multiChoice`: 2-6 options. `quiz`: 2-6 options and `correctOption`
+  (index), hidden from participants until reveal. `rating`: no options; scale `ratingMin`
+  (default 1) to `ratingMax` (default 5) within 0-10. `wordCloud`: no options.
+- `startNextPoll(String roomCode, String hostToken, int afterPollId, {int? durationSeconds}) → PollInfo` ✅
+  Starts the oldest saved draft. Calling it twice for the same `afterPollId` starts one poll.
+  Errors: `noNextPoll`, `invalidPollTransition`, `roomEnded`.
+- `submitChoices(String roomCode, String participantToken, int pollId, List<int> optionIds) → VoteReceipt` ✅
+  multiChoice only. Errors as `submitVote`, plus `invalidInput` (empty or repeated ids).
+- `submitText(String roomCode, String participantToken, int pollId, String text) → VoteReceipt` ✅
+  wordCloud only: up to 3 words, 30 characters; compared without case. Errors as `submitVote`.
+
+### quiz (`client.quiz`)
+- `getLeaderboard(String roomCode, String token) → Leaderboard` ✅ host or participant.
+  Points from revealed quizzes only (1 right, 0 wrong), competition ranking (1, 1, 3).
+
+### report (`client.report`), host only
+- `getAnalytics(String roomCode, String hostToken) → RoomAnalytics` ✅ joined, removed, answered at
+  least one, total answers, answers per person (index = polls answered), and per started poll:
+  number, question, kind, status, eligible, answered, start time.
+- `exportAnswersCsv(String roomCode, String hostToken) → CsvFile` ✅ `fileName`, `content`, `rows`.
+  Columns: `room_id, room_code, poll_id, poll_number, poll_type, question, participant_nickname,
+  participant_status, response, quiz_points, poll_started_at, answered_at` (UTC, ISO 8601).
+  RFC 4180 quoting; text a spreadsheet would run as a formula is prefixed with `'`.
+
+### Rate limits (all endpoints)
+Per network address: `createRoom` 10 per 10 minutes; `previewRoom` + `joinRoom` 1200 per minute;
+all calls 3000 per minute. Per credential: answers 30, questions and upvotes 20, host actions 240,
+reads 240, reports 120 per minute. Over the limit: `rateLimited`.
 
 ## Models
 - `RoomState { room, viewerRole, viewerParticipantId?, participants, currentPoll?, polls?, currentPollTotalVotes?, viewerVoteOptionId?, currentPollResults?, questions }`
