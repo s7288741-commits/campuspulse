@@ -19,6 +19,9 @@ class PollEndpoint extends Endpoint {
   ///   [ratingMax] (default 5), within 0-10. The server writes the options.
   /// - `wordCloud`: no options; people answer with a short text.
   ///
+  /// [durationSeconds] (10-3600) is kept with the draft and used when it
+  /// starts.
+  ///
   /// Errors: `invalidInput`, `roomNotFound`, `roomEnded`,
   /// `unauthorized` (bad token), `forbidden` (participant token).
   Future<PollInfo> createPoll(
@@ -31,6 +34,7 @@ class PollEndpoint extends Endpoint {
     int? correctOption,
     int? ratingMin,
     int? ratingMax,
+    int? durationSeconds,
   }) {
     RateLimit.byToken(session, Limits.host, hostToken);
     return PollService.create(
@@ -43,7 +47,72 @@ class PollEndpoint extends Endpoint {
       correctOption: correctOption,
       ratingMin: ratingMin,
       ratingMax: ratingMax,
+      durationSeconds: durationSeconds,
     );
+  }
+
+  /// Host rewrites a saved draft. Input rules as [createPoll]; the draft
+  /// keeps its place in the queue, and leaving out [durationSeconds] makes
+  /// it untimed.
+  ///
+  /// Errors: as [createPoll], plus `pollNotFound` (not in this room) and
+  /// `invalidPollTransition` (already started).
+  Future<PollInfo> updateDraftPoll(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+    String question,
+    List<String> options, {
+    PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
+    int? durationSeconds,
+  }) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.updateDraft(
+      session,
+      roomCode,
+      hostToken,
+      pollId,
+      question,
+      options,
+      kind: kind,
+      correctOption: correctOption,
+      ratingMin: ratingMin,
+      ratingMax: ratingMax,
+      durationSeconds: durationSeconds,
+    );
+  }
+
+  /// Host deletes a saved draft. Started polls cannot be deleted.
+  ///
+  /// Errors: `roomNotFound`, `roomEnded`, `pollNotFound`,
+  /// `invalidPollTransition` (already started), `unauthorized`, `forbidden`.
+  Future<void> deleteDraftPoll(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.deleteDraft(session, roomCode, hostToken, pollId);
+  }
+
+  /// Host orders the saved drafts: [pollIds] names every draft of the room
+  /// exactly once, in the order [startNextPoll] should start them.
+  ///
+  /// Errors: `invalidInput` (a draft is missing, repeated or unknown),
+  /// `roomNotFound`, `roomEnded`, `unauthorized`, `forbidden`.
+  Future<List<PollInfo>> reorderDraftPolls(
+    Session session,
+    String roomCode,
+    String hostToken,
+    List<int> pollIds,
+  ) {
+    RateLimit.byToken(session, Limits.host, hostToken);
+    return PollService.reorderDrafts(session, roomCode, hostToken, pollIds);
   }
 
   /// Host starts a draft poll: it becomes `active` and the room `live`.
@@ -51,7 +120,7 @@ class PollEndpoint extends Endpoint {
   /// (`pollClosed` is sent for it).
   ///
   /// [durationSeconds] (10-3600) adds a timer that starts now; leave it out
-  /// for an untimed poll.
+  /// to use the timer saved with the draft, if any.
   ///
   /// Errors: `invalidInput` (duration), `roomNotFound`, `roomEnded`,
   /// `pollNotFound` (not in this room), `invalidPollTransition` (not a
@@ -73,7 +142,7 @@ class PollEndpoint extends Endpoint {
     );
   }
 
-  /// Host moves on to the next saved draft (the oldest one) after
+  /// Host moves on to the next saved draft (first in the queue) after
   /// [afterPollId], which must already have been started. The poll still
   /// running, if any, is closed first; earlier results stay as they are.
   ///

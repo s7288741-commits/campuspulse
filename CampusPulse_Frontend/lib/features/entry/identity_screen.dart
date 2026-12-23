@@ -164,7 +164,9 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
                       maxLength: 20,
                       prefixIcon: Icons.person_outline_rounded,
                       textInputAction: TextInputAction.go,
-                      helperText: 'Others in the room will see this name.',
+                      helperText:
+                          'Others in the room will see this name. The host '
+                          'can see it next to your answers and export both.',
                       errorText: _error,
                       onChanged: (_) {
                         if (_error != null) setState(() => _error = null);

@@ -65,6 +65,14 @@ abstract final class AppRoutes {
   static String participantLeaderboard(String roomId) =>
       '/participant/leaderboard/$roomId';
 
+  /// After a reload of [path]: signs this tab back in, then shows it.
+  static const resume = '/resume';
+  static String resumeAt(String path) =>
+      Uri(path: resume, queryParameters: {'to': path}).toString();
+
+  static String hostPollEdit(String roomId, String pollId) =>
+      '${hostPollCreate(roomId)}?edit=$pollId';
+
   // Development only
   static const foundation = '/foundation';
 }

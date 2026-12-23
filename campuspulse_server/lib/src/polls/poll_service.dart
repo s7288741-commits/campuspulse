@@ -30,6 +30,7 @@ abstract final class PollService {
     int? correctOption,
     int? ratingMin,
     int? ratingMax,
+    int? durationSeconds,
   }) async {
     final room = await Access.host(session, roomCode, hostToken);
     final cleanQuestion = Validate.question(question);
@@ -40,6 +41,7 @@ abstract final class PollService {
       ratingMin: ratingMin,
       ratingMax: ratingMax,
     );
+    final durationMs = PollTiming.durationMs(durationSeconds);
 
     // Poll and options are saved together or not at all.
     final created = await session.db.transaction((tx) async {
@@ -53,25 +55,176 @@ abstract final class PollService {
         current.id!,
         cleanQuestion,
         shape,
+        durationMs: durationMs,
       );
       return PollViews.toInfo(poll, rows);
     });
 
-    // Drafts are private to the host.
+    await _announceDraft(session, room.id!, created);
+    return created;
+  }
+
+  /// Host rewrites a saved draft: same input rules as [create], and the
+  /// draft keeps its id and its place in the queue. Started polls can never
+  /// be edited (people may have answered them).
+  static Future<PollInfo> updateDraft(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+    String question,
+    List<String> options, {
+    PollKind? kind,
+    int? correctOption,
+    int? ratingMin,
+    int? ratingMax,
+    int? durationSeconds,
+  }) async {
+    final room = await Access.host(session, roomCode, hostToken);
+    final cleanQuestion = Validate.question(question);
+    final shape = PollShape.from(
+      kind: kind,
+      options: options,
+      correctOption: correctOption,
+      ratingMin: ratingMin,
+      ratingMax: ratingMax,
+    );
+    final durationMs = PollTiming.durationMs(durationSeconds);
+
+    final updated = await session.db.transaction((tx) async {
+      // FOR UPDATE: a start of the same draft runs before or after, so a
+      // poll never changes once it is live.
+      final poll = await _draftInTx(session, tx, room.id!, pollId, 'edited');
+      final saved = await Poll.db.updateRow(
+        session,
+        poll.copyWith(
+          question: cleanQuestion,
+          kind: shape.kind,
+          timerDurationMs: durationMs,
+        ),
+        transaction: tx,
+      );
+      await PollOption.db.deleteWhere(
+        session,
+        where: (t) => t.pollId.equals(pollId),
+        transaction: tx,
+      );
+      final rows = await _insertOptions(session, tx, pollId, shape);
+      return PollViews.toInfo(saved, rows);
+    });
+    await _announceDraft(session, room.id!, updated);
+    return updated;
+  }
+
+  /// Host deletes a saved draft (and its options). Started polls and their
+  /// answers can never be deleted this way.
+  static Future<void> deleteDraft(
+    Session session,
+    String roomCode,
+    String hostToken,
+    int pollId,
+  ) async {
+    final room = await Access.host(session, roomCode, hostToken);
+    await session.db.transaction((tx) async {
+      final poll = await _draftInTx(session, tx, room.id!, pollId, 'deleted');
+      await Poll.db.deleteRow(session, poll, transaction: tx);
+    });
     await RoomEvents.announce(
       session,
       room.id!,
       () async => RoomEvents.toHostOnly(
         RoomEvent(
-          type: RoomEventType.pollCreated,
+          type: RoomEventType.pollDeleted,
           roomId: room.id!,
-          poll: created,
-          pollId: created.pollId,
+          pollId: pollId,
         ),
       ),
     );
-    return created;
   }
+
+  /// Host puts the saved drafts in the order of [pollIds], which must name
+  /// every draft of the room exactly once. Returns them in that order.
+  static Future<List<PollInfo>> reorderDrafts(
+    Session session,
+    String roomCode,
+    String hostToken,
+    List<int> pollIds,
+  ) async {
+    final room = await Access.host(session, roomCode, hostToken);
+    final moved = await session.db.transaction((tx) async {
+      final current = await _lockRoom(
+        session,
+        room.id!,
+        tx,
+        LockMode.forUpdate,
+      );
+      _ensureNotEnded(current);
+      final drafts = await Poll.db.find(
+        session,
+        where: (t) =>
+            t.roomId.equals(room.id!) & t.status.equals(PollStatus.draft),
+        transaction: tx,
+      );
+      final byId = {for (final p in drafts) p.id!: p};
+      if (pollIds.length != byId.length ||
+          pollIds.toSet().length != pollIds.length ||
+          !pollIds.every(byId.containsKey)) {
+        throw cpError(
+          CampusPulseErrorCode.invalidInput,
+          'The saved polls have changed. Check the list and try again.',
+        );
+      }
+      final infos = <PollInfo>[];
+      for (var i = 0; i < pollIds.length; i++) {
+        final row = await Poll.db.updateRow(
+          session,
+          byId[pollIds[i]]!.copyWith(queuePosition: i + 1),
+          transaction: tx,
+        );
+        infos.add(await _info(session, row, tx, _now()));
+      }
+      return infos;
+    });
+    for (final info in moved) {
+      await _announceDraft(session, room.id!, info);
+    }
+    return moved;
+  }
+
+  /// Locks the room and returns its poll [pollId], which must be a draft.
+  static Future<Poll> _draftInTx(
+    Session session,
+    Transaction tx,
+    int roomId,
+    int pollId,
+    String action,
+  ) async {
+    final current = await _lockRoom(session, roomId, tx, LockMode.forUpdate);
+    _ensureNotEnded(current);
+    final poll = await _pollInRoom(session, pollId, roomId, tx);
+    if (poll.status != PollStatus.draft) {
+      throw _transition('Only a saved draft can be $action', poll);
+    }
+    return poll;
+  }
+
+  /// Drafts are private to the host.
+  static Future<void> _announceDraft(
+    Session session,
+    int roomId,
+    PollInfo draft,
+  ) => RoomEvents.announce(
+    session,
+    roomId,
+    () async => RoomEvents.toHostOnly(
+      RoomEvent(
+        type: RoomEventType.pollCreated,
+        roomId: roomId,
+        poll: draft,
+        pollId: draft.pollId,
+      ),
+    ),
+  );
 
   /// Host starts a draft poll: draft -> active. The room becomes `live`.
   /// A poll that is still running is closed first (one poll at a time).
@@ -150,8 +303,8 @@ abstract final class PollService {
     return outcome.started;
   }
 
-  /// Host moves on from [afterPollId] to the next saved draft (the oldest
-  /// one): draft -> active. The poll that was running, if any, is closed
+  /// Host moves on from [afterPollId] to the next saved draft (the first in
+  /// the host's order): draft -> active. The poll that was running, if any, is closed
   /// first; earlier polls and their results are kept as they are.
   ///
   /// Idempotent: if another poll was already started after [afterPollId]
@@ -200,7 +353,7 @@ abstract final class PollService {
         session,
         where: (t) =>
             t.roomId.equals(current.id!) & t.status.equals(PollStatus.draft),
-        orderBy: (t) => t.id,
+        orderByList: (t) => [t.queuePosition, t.id],
         transaction: tx,
       );
       if (next == null) {
@@ -457,8 +610,16 @@ abstract final class PollService {
     Transaction tx,
     int roomId,
     String question,
-    PollShape shape,
-  ) async {
+    PollShape shape, {
+    int? durationMs,
+  }) async {
+    // New drafts go last in the queue.
+    final last = await Poll.db.findFirstRow(
+      session,
+      where: (t) => t.roomId.equals(roomId) & t.status.equals(PollStatus.draft),
+      orderBy: (t) => t.queuePosition.desc(),
+      transaction: tx,
+    );
     final poll = await Poll.db.insertRow(
       session,
       Poll(
@@ -467,18 +628,30 @@ abstract final class PollService {
         kind: shape.kind,
         status: PollStatus.draft,
         createdAt: _now(),
+        queuePosition: (last?.queuePosition ?? 0) + 1,
+        timerDurationMs: durationMs,
       ),
       transaction: tx,
     );
+    final rows = await _insertOptions(session, tx, poll.id!, shape);
+    return (poll, rows);
+  }
+
+  static Future<List<PollOption>> _insertOptions(
+    Session session,
+    Transaction tx,
+    int pollId,
+    PollShape shape,
+  ) async {
     final options = shape.options;
-    final rows = options.isEmpty
+    return options.isEmpty
         ? <PollOption>[]
         : await PollOption.db.insert(
             session,
             [
               for (var i = 0; i < options.length; i++)
                 PollOption(
-                  pollId: poll.id!,
+                  pollId: pollId,
                   optionText: options[i],
                   displayOrder: i,
                   isCorrect: i == shape.correctIndex,
@@ -486,7 +659,6 @@ abstract final class PollService {
             ],
             transaction: tx,
           );
-    return (poll, rows);
   }
 
   /// Inside the room's FOR UPDATE lock: closes the running poll (if any),
@@ -531,8 +703,10 @@ abstract final class PollService {
       startedAt: now,
       eligibleCount: eligible,
     );
-    if (durationMs != null) {
-      started = PollTiming.start(started, durationMs, now);
+    // A timer given now wins over the one saved with the draft.
+    final timerMs = durationMs ?? poll.timerDurationMs;
+    if (timerMs != null) {
+      started = PollTiming.start(started, timerMs, now);
     }
     started = await Poll.db.updateRow(session, started, transaction: tx);
 

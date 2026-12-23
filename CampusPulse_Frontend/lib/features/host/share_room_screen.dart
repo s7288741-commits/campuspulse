@@ -72,8 +72,7 @@ class _ShareBodyState extends ConsumerState<_ShareBody> {
   }
 
   Future<void> _copy() async {
-    await copyToClipboard(widget.room.code);
-    if (!mounted) return;
+    if (!await copyOrShow(context, widget.room.code) || !mounted) return;
     setState(() => _copied = true);
     _copiedReset?.cancel();
     _copiedReset = Timer(const Duration(seconds: 2), () {
@@ -353,8 +352,8 @@ class _ShareSheetState extends State<_ShareSheet> {
                 label: _copied ? 'Copied' : 'Copy invitation',
                 icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
                 onPressed: () async {
-                  await copyToClipboard(text);
-                  if (mounted) setState(() => _copied = true);
+                  final copied = await copyOrShow(context, text);
+                  if (copied && mounted) setState(() => _copied = true);
                 },
               ),
               GhostButton(

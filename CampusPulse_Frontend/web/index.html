@@ -18,7 +18,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Live polls and quizzes for the whole room. Scan a code, answer from your phone, and see the results together. No account, no app.">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -41,10 +41,62 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>CampusPulse</title>
+  <title>CampusPulse: live polls for the whole room</title>
+  <meta name="theme-color" content="#15110F">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="CampusPulse">
+  <meta property="og:title" content="CampusPulse: live polls for the whole room">
+  <meta property="og:description" content="Scan a code, answer from your phone, and see the results together. No account, no app.">
+  <meta property="og:url" content="https://campuspulse-live.serverpod.space/">
+  <meta property="og:image" content="https://campuspulse-live.serverpod.space/icons/Icon-512.png">
+  <meta name="twitter:card" content="summary">
+
+  <!-- Shown while the app downloads; removed at its first frame. -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #15110F; }
+    #splash {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 22px;
+      background: #15110F; color: #F4F2ED; text-align: center;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      transition: opacity .3s;
+    }
+    #splash b { font: 400 34px Georgia, "Times New Roman", serif; }
+    #splash i {
+      width: 38px; height: 38px; border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, .16); border-top-color: #E2B0A0;
+      animation: spin .9s linear infinite;
+    }
+    #splash p { margin: 0; font-size: 15px; opacity: .75; max-width: 300px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { #splash i { animation-duration: 4s; } }
+  </style>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <div id="splash" role="status">
+    <b>CampusPulse</b>
+    <i></i>
+    <p id="splash-text">Loading…</p>
+  </div>
+  <script>
+    (function () {
+      var splash = document.getElementById('splash');
+      var text = document.getElementById('splash-text');
+      var slow = setTimeout(function () {
+        text.textContent = 'Still loading. The first visit takes a little longer.';
+      }, 6000);
+      var stuck = setTimeout(function () {
+        text.textContent = 'This is taking long. Check your connection and reload the page.';
+      }, 40000);
+      window.addEventListener('flutter-first-frame', function () {
+        clearTimeout(slow);
+        clearTimeout(stuck);
+        splash.style.opacity = '0';
+        setTimeout(function () { splash.remove(); }, 300);
+      }, { once: true });
+    })();
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

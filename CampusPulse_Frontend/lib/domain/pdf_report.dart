@@ -14,12 +14,38 @@ class PdfFile {
   final Uint8List bytes;
 }
 
+/// A line of text drawn as a picture (sizes in PDF points).
+class PdfTextImage {
+  const PdfTextImage({
+    required this.rgba,
+    required this.pixelWidth,
+    required this.pixelHeight,
+    required this.width,
+    required this.height,
+  });
+  final Uint8List rgba;
+  final int pixelWidth;
+  final int pixelHeight;
+  final double width;
+  final double height;
+}
+
+/// Draws text the built-in PDF fonts cannot show.
+typedef PdfTextPainter = Future<PdfTextImage> Function(
+  String text, {
+  required double size,
+  required double maxWidth,
+  int? maxLines,
+});
+
 /// Builds the one-document session report from [SessionAnalytics].
 ///
-/// The built-in PDF fonts only cover Latin-1, so other scripts are shown as
-/// "?" rather than silently dropped. Bundle a font before shipping this to
-/// audiences that use other scripts.
+/// The built-in PDF fonts only cover Latin-1. Text in other scripts (Hindi,
+/// Marathi, ...) goes through the painter passed to [build]; without one it
+/// is shown as "?" rather than silently dropped.
 class PdfReport {
+  static bool _latin(String s) => !safe(s.replaceAll('?', '')).contains('?');
+
   static String safe(String s) {
     final b = StringBuffer();
     for (final r in s.runes) {
@@ -40,14 +66,97 @@ class PdfReport {
     return 'campuspulse_${slug}_${code.toLowerCase()}_session-report_$date.pdf';
   }
 
+  // Text widths in points, on an A4 page with 40 pt margins.
+  static const _page = 515.0;
+  static const _question = 200.0;
+  static const _top = 110.0;
+  static const _label = 130.0;
+
+  /// One row per possible answer. A word cloud has no options: its rows are
+  /// the words people gave.
+  static List<({String label, int votes, double share})> answerRows(Poll p) =>
+      p.kind == PollKind.wordCloud
+      ? [
+          for (final w in p.words)
+            (
+              label: w.word,
+              votes: w.count,
+              share: p.totalVotes == 0 ? 0 : w.count / p.totalVotes,
+            ),
+        ]
+      : [
+          for (final o in p.options)
+            (
+              label: o.isCorrect ?? false
+                  ? '${o.label} (right answer)'
+                  : o.label,
+              votes: o.votes,
+              share: p.share(o),
+            ),
+        ];
+
+  static String topAnswer(PollStat s) =>
+      s.votes == 0 ? '-' : s.poll.topAnswer ?? '-';
+
   static Future<PdfFile> build({
     required Room room,
     required SessionAnalytics analytics,
     required DateTime date,
     required String slug,
     bool demo = true,
+    PdfTextPainter? painter,
   }) async {
     final a = analytics;
+    // Pictures for text the PDF fonts lack, made before the (synchronous)
+    // page layout.
+    final pictures = <(String, double, double), PdfTextImage>{};
+    Future<void> prepare(
+      String s,
+      double size,
+      double maxWidth, {
+      int? maxLines,
+    }) async {
+      if (painter == null || _latin(s)) return;
+      pictures[(s, size, maxWidth)] ??= await painter(
+        s,
+        size: size,
+        maxWidth: maxWidth,
+        maxLines: maxLines,
+      );
+    }
+
+    await prepare(room.name, 24, _page);
+    for (final s in a.pollStats) {
+      await prepare(s.poll.question, 9, _question);
+      await prepare(s.poll.question, 10, _page);
+      await prepare(topAnswer(s), 9, _top);
+      for (final row in answerRows(s.poll)) {
+        await prepare(row.label, 9, _label, maxLines: 1);
+      }
+    }
+
+    pw.Widget words(
+      String s,
+      double size,
+      double maxWidth, {
+      PdfColor? color,
+      int? maxLines,
+    }) {
+      final p = pictures[(s, size, maxWidth)];
+      if (p == null) {
+        return pw.Text(
+          safe(s),
+          maxLines: maxLines,
+          style: pw.TextStyle(fontSize: size, color: color),
+        );
+      }
+      return pw.Image(
+        pw.RawImage(bytes: p.rgba, width: p.pixelWidth, height: p.pixelHeight),
+        width: p.width,
+        height: p.height,
+      );
+    }
+
     final doc = pw.Document(
       title: 'CampusPulse session report',
       author: 'CampusPulse',
@@ -99,10 +208,7 @@ class PdfReport {
             style: pw.TextStyle(fontSize: 9, color: gold, letterSpacing: 2),
           ),
           pw.SizedBox(height: 6),
-          pw.Text(
-            safe(room.name),
-            style: pw.TextStyle(fontSize: 24, color: ink),
-          ),
+          words(room.name, 24, _page, color: ink),
           pw.SizedBox(height: 4),
           pw.Text(
             'Room code ${room.code}  |  Generated ${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
@@ -139,6 +245,14 @@ class PdfReport {
               0: pw.Alignment.centerLeft,
               1: pw.Alignment.centerLeft,
             },
+            columnWidths: {
+              0: const pw.FixedColumnWidth(24),
+              1: const pw.FixedColumnWidth(_question + 12),
+              2: const pw.FixedColumnWidth(40),
+              3: const pw.FixedColumnWidth(48),
+              4: const pw.FixedColumnWidth(56),
+              5: const pw.FixedColumnWidth(_top + 12),
+            },
             headers: [
               '#',
               'Question',
@@ -151,11 +265,11 @@ class PdfReport {
               for (final s in a.pollStats)
                 [
                   '${s.number}',
-                  safe(s.poll.question),
+                  words(s.poll.question, 9, _question),
                   '${s.votes}',
                   '${s.eligible}',
                   _pct(s.responseRate),
-                  s.top == null ? '-' : safe(s.top!.label),
+                  words(topAnswer(s), 9, _top),
                 ],
             ],
           ),
@@ -167,32 +281,33 @@ class PdfReport {
           for (final s in a.pollStats) ...[
             pw.SizedBox(height: 12),
             pw.Text(
-              'Poll ${s.number}: ${safe(s.poll.question)}',
-              style: pw.TextStyle(fontSize: 10, color: ink),
+              'Poll ${s.number} \u00b7 ${s.poll.kind.label}',
+              style: const pw.TextStyle(fontSize: 8, color: gold),
             ),
+            pw.SizedBox(height: 2),
+            words(s.poll.question, 10, _page, color: ink),
             pw.SizedBox(height: 2),
             pw.Text(
               '${plural(s.votes, 'vote')}, ${s.unanswered} did not answer',
               style: const pw.TextStyle(fontSize: 8, color: grey),
             ),
             pw.SizedBox(height: 6),
-            for (final o in s.poll.options)
+            for (final o in answerRows(s.poll))
               pw.Padding(
                 padding: const pw.EdgeInsets.only(bottom: 5),
                 child: pw.Row(
                   children: [
                     pw.SizedBox(
-                      width: 130,
-                      child: pw.Text(
-                        safe(o.label),
-                        maxLines: 1,
-                        style: const pw.TextStyle(fontSize: 9),
+                      width: _label,
+                      child: pw.Align(
+                        alignment: pw.Alignment.centerLeft,
+                        child: words(o.label, 9, _label, maxLines: 1),
                       ),
                     ),
-                    pw.SizedBox(width: 300, child: bar(s.poll.share(o))),
+                    pw.SizedBox(width: 300, child: bar(o.share)),
                     pw.SizedBox(width: 8),
                     pw.Text(
-                      '${o.votes} (${_pct(s.poll.share(o))})',
+                      '${o.votes} (${_pct(o.share)})',
                       style: const pw.TextStyle(fontSize: 9),
                     ),
                   ],

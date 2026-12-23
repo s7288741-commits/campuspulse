@@ -112,6 +112,7 @@ class GTextField extends StatelessWidget {
                   )
                 : AppText.sans(16, color: Colors.white.withValues(alpha: 0.3)),
             helperText: helperText,
+            helperMaxLines: 3,
             helperStyle: AppText.caption(),
             errorText: errorText,
             errorStyle: AppText.sans(12.5, color: AppColors.dangerSoft),

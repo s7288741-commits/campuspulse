@@ -3,9 +3,9 @@
     "short_name": "CampusPulse",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#15110F",
+    "theme_color": "#15110F",
+    "description": "Live polls and quizzes for the whole room.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

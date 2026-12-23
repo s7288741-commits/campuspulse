@@ -23,8 +23,11 @@ const _minOptions = 2;
 const _maxOptions = 6;
 
 class PollCreatorScreen extends StatelessWidget {
-  const PollCreatorScreen({super.key, required this.roomId});
+  const PollCreatorScreen({super.key, required this.roomId, this.editPollId});
   final String roomId;
+
+  /// A saved poll to edit instead of writing a new one.
+  final String? editPollId;
 
   @override
   Widget build(BuildContext context) => HostRoomScope(
@@ -43,13 +46,49 @@ class PollCreatorScreen extends StatelessWidget {
               ],
             ),
           )
-        : _Creator(room: room),
+        : _forPoll(room),
   );
+
+  Widget _forPoll(Room room) {
+    final id = editPollId;
+    if (id == null) return _Creator(room: room);
+    return Consumer(
+      builder: (context, ref, _) {
+        final saved = ref
+            .watch(savedPollsProvider(room.id))
+            .where((p) => p.id == id)
+            .firstOrNull;
+        if (saved != null) {
+          return _Creator(key: ValueKey(id), room: room, editing: saved);
+        }
+        // Started or deleted meanwhile (another tab, or an old link).
+        return PageFrame(
+          section: AppSection.host,
+          roomId: room.id,
+          maxWidth: 560,
+          child: StatusPanel(
+            icon: Icons.edit_off_outlined,
+            title: 'This poll can no longer be edited',
+            message: 'It has already started, or it was deleted.',
+            actions: [
+              PrimaryButton(
+                label: 'Back to polls',
+                onPressed: () => context.go(AppRoutes.hostPolls(room.id)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _Creator extends ConsumerStatefulWidget {
-  const _Creator({required this.room});
+  const _Creator({super.key, required this.room, this.editing});
   final Room room;
+
+  /// The saved poll being edited, or null for a new one.
+  final Poll? editing;
 
   @override
   ConsumerState<_Creator> createState() => _CreatorState();
@@ -79,6 +118,7 @@ class _CreatorState extends ConsumerState<_Creator> {
   int _ratingMax = 5;
 
   void _pickKind(PollKind k) => setState(() {
+    _touched = true;
     _kind = k;
     _correctError = null;
     _optionErrors = {};
@@ -90,20 +130,54 @@ class _CreatorState extends ConsumerState<_Creator> {
   int? _duration;
   String? _durationError;
 
-  bool get _dirty =>
-      _question.text.trim().isNotEmpty ||
-      _options.any((c) => c.text.trim().isNotEmpty);
+  bool get _dirty {
+    final e = widget.editing;
+    if (e != null) return _question.text != e.question || _touched;
+    return _question.text.trim().isNotEmpty ||
+        _options.any((c) => c.text.trim().isNotEmpty);
+  }
+
+  /// Editing: something other than the question was changed.
+  bool _touched = false;
+
+  void _fill(Poll p) {
+    _question.text = p.question;
+    _kind = p.kind;
+    final ms = p.timer?.durationMs;
+    _duration = ms == null ? null : ms ~/ 1000;
+    if (p.kind == PollKind.rating) {
+      _ratingMin = int.tryParse(p.options.first.label) ?? _ratingMin;
+      _ratingMax = int.tryParse(p.options.last.label) ?? _ratingMax;
+    } else if (p.kind != PollKind.wordCloud) {
+      while (_options.length < p.options.length) {
+        _options.add(TextEditingController());
+        _keys.add(UniqueKey());
+      }
+      for (var i = 0; i < p.options.length; i++) {
+        _options[i].text = p.options[i].label;
+      }
+      // The right answer of a quiz never leaves the server before the
+      // reveal, so it has to be marked again.
+      if (p.kind == PollKind.quiz) {
+        _correctError = 'Mark the right answer again before you save.';
+      }
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    final editing = widget.editing;
+    if (editing != null) _fill(editing);
     _question.addListener(_changed);
     for (final c in _options) {
-      c.addListener(_changed);
+      c.addListener(_optionChanged);
     }
   }
 
   void _changed() => setState(() {});
+
+  void _optionChanged() => setState(() => _touched = true);
 
   @override
   void dispose() {
@@ -116,7 +190,7 @@ class _CreatorState extends ConsumerState<_Creator> {
 
   void _addOption([String text = '']) {
     if (_options.length >= _maxOptions) return;
-    final c = TextEditingController(text: text)..addListener(_changed);
+    final c = TextEditingController(text: text)..addListener(_optionChanged);
     setState(() {
       _options.add(c);
       _keys.add(UniqueKey());
@@ -160,13 +234,17 @@ class _CreatorState extends ConsumerState<_Creator> {
       final discard = await ConfirmDialogs.cancelPoll(context);
       if (!discard || !mounted) return;
     }
-    context.go(AppRoutes.hostRoom(widget.room.id));
+    context.go(
+      widget.editing == null
+          ? AppRoutes.hostRoom(widget.room.id)
+          : AppRoutes.hostPolls(widget.room.id),
+    );
   }
 
   /// The option texts when the form is valid; otherwise shows the errors
   /// and returns null.
-  List<String>? _validTexts({bool checkDuration = true}) {
-    if (checkDuration && _durationError != null) {
+  List<String>? _validTexts() {
+    if (_durationError != null) {
       setState(() {});
       return null;
     }
@@ -190,10 +268,6 @@ class _CreatorState extends ConsumerState<_Creator> {
     final qError = Validators.pollQuestion(_question.text);
     final oErrors = Validators.pollOptionErrors(texts);
     final cError = Validators.optionCount(texts.length);
-    if (checkDuration && _durationError != null) {
-      setState(() {});
-      return null;
-    }
     if (qError != null || oErrors.isNotEmpty || cError != null) {
       setState(() {
         _questionError = qError;
@@ -206,41 +280,60 @@ class _CreatorState extends ConsumerState<_Creator> {
   }
 
   /// Live mode: keeps the poll as a draft for "Next poll" and clears the
-  /// form so the host can queue another one.
+  /// form so the host can queue another one. When editing: saves the
+  /// changes and returns to the list.
   Future<void> _saveForLater() async {
     if (_loading) return;
-    final texts = _validTexts(checkDuration: false);
+    final texts = _validTexts();
     if (texts == null) return;
+    final editing = widget.editing;
     setState(() => _saving = true);
     try {
-      await ref
-          .read(liveSessionProvider)
-          .saveDraft(
-            roomId: widget.room.id,
-            question: _question.text,
-            options: texts,
-            kind: _kind,
-            correctOption: _kind == PollKind.quiz ? _correct : null,
-            ratingMin: _kind == PollKind.rating ? _ratingMin : null,
-            ratingMax: _kind == PollKind.rating ? _ratingMax : null,
-          );
+      final live = ref.read(liveSessionProvider);
+      final correct = _kind == PollKind.quiz ? _correct : null;
+      final ratingMin = _kind == PollKind.rating ? _ratingMin : null;
+      final ratingMax = _kind == PollKind.rating ? _ratingMax : null;
+      if (editing != null) {
+        await live.updateDraft(
+          editing,
+          question: _question.text,
+          options: texts,
+          kind: _kind,
+          correctOption: correct,
+          ratingMin: ratingMin,
+          ratingMax: ratingMax,
+          durationSeconds: _duration,
+        );
+        if (mounted) context.go(AppRoutes.hostPolls(widget.room.id));
+        return;
+      }
+      await live.saveDraft(
+        roomId: widget.room.id,
+        question: _question.text,
+        options: texts,
+        kind: _kind,
+        correctOption: correct,
+        ratingMin: ratingMin,
+        ratingMax: ratingMax,
+        durationSeconds: _duration,
+      );
       if (!mounted) return;
-      final queued = ref
-          .read(pollsProvider)
-          .where(
-            (p) => p.roomId == widget.room.id && p.status == PollStatus.draft,
-          )
-          .length;
+      final queued = ref.read(savedPollsProvider(widget.room.id)).length;
+      final timer = _duration;
       _question.clear();
       for (final c in _options) {
         c.clear();
       }
-      setState(() => _saving = false);
+      setState(() {
+        _saving = false;
+        _correct = null;
+      });
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(
-            'Saved for later. ${plural(queued, 'poll')} waiting for '
-            '\u201cNext poll\u201d. Add a timer once it starts.',
+            '${timer == null ? 'Saved for later.' : 'Saved for later with '
+                      'its ${formatClock(timer * 1000)} timer.'} '
+            '${plural(queued, 'poll')} waiting for \u201cNext poll\u201d.',
           ),
         ),
       );
@@ -317,7 +410,7 @@ class _CreatorState extends ConsumerState<_Creator> {
       children: [
         FadeIn(
           child: Text(
-            'NEW POLL',
+            widget.editing == null ? 'NEW POLL' : 'EDIT SAVED POLL',
             style: AppText.label(color: AppColors.accent, spacing: 4),
           ),
         ),
@@ -390,6 +483,7 @@ class _CreatorState extends ConsumerState<_Creator> {
                     min: _ratingMin,
                     max: _ratingMax,
                     onChanged: (min, max) => setState(() {
+                      _touched = true;
                       _ratingMin = min;
                       _ratingMax = max;
                     }),
@@ -449,6 +543,7 @@ class _CreatorState extends ConsumerState<_Creator> {
                                 onTap: _kind != PollKind.quiz
                                     ? null
                                     : () => setState(() {
+                                        _touched = true;
                                         _correct = i;
                                         _correctError = null;
                                       }),
@@ -563,7 +658,9 @@ class _CreatorState extends ConsumerState<_Creator> {
               children: [
                 const SectionHeader('Voting timer'),
                 DurationPicker(
+                  initialSeconds: _duration,
                   onChanged: (seconds, error) => setState(() {
+                    _touched = true;
                     _duration = seconds;
                     _durationError = error;
                   }),
@@ -572,7 +669,7 @@ class _CreatorState extends ConsumerState<_Creator> {
             ),
           ),
         ),
-        if (liveNow) ...[
+        if (liveNow && widget.editing == null) ...[
           const SizedBox(height: 16),
           const InlineBanner(
             message:
@@ -586,13 +683,21 @@ class _CreatorState extends ConsumerState<_Creator> {
             spacing: 14,
             runSpacing: 12,
             children: [
-              PrimaryButton(
-                label: 'Launch poll',
-                icon: Icons.bolt_rounded,
-                loading: _loading,
-                onPressed: _saving ? null : _launch,
-              ),
-              if (AppConfig.isLive)
+              if (widget.editing != null)
+                PrimaryButton(
+                  label: 'Save changes',
+                  icon: Icons.check_rounded,
+                  loading: _saving,
+                  onPressed: _saveForLater,
+                )
+              else
+                PrimaryButton(
+                  label: 'Launch poll',
+                  icon: Icons.bolt_rounded,
+                  loading: _loading,
+                  onPressed: _saving ? null : _launch,
+                ),
+              if (AppConfig.isLive && widget.editing == null)
                 SecondaryButton(
                   label: 'Save for later',
                   icon: Icons.playlist_add_rounded,

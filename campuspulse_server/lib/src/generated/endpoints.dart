@@ -143,6 +143,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'durationSeconds': _is.ParameterDescription(
+              name: 'durationSeconds',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -159,6 +164,142 @@ class Endpoints extends _is.EndpointDispatch {
                     correctOption: params['correctOption'],
                     ratingMin: params['ratingMin'],
                     ratingMax: params['ratingMax'],
+                    durationSeconds: params['durationSeconds'],
+                  ),
+        ),
+        'updateDraftPoll': _is.MethodConnector(
+          name: 'updateDraftPoll',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'question': _is.ParameterDescription(
+              name: 'question',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'options': _is.ParameterDescription(
+              name: 'options',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'kind': _is.ParameterDescription(
+              name: 'kind',
+              type: _is.getType<_irrep8uu.PollKind?>(),
+              nullable: true,
+            ),
+            'correctOption': _is.ParameterDescription(
+              name: 'correctOption',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'ratingMin': _is.ParameterDescription(
+              name: 'ratingMin',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'ratingMax': _is.ParameterDescription(
+              name: 'ratingMax',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'durationSeconds': _is.ParameterDescription(
+              name: 'durationSeconds',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).updateDraftPoll(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['pollId'],
+                    params['question'],
+                    params['options'],
+                    kind: params['kind'],
+                    correctOption: params['correctOption'],
+                    ratingMin: params['ratingMin'],
+                    ratingMax: params['ratingMax'],
+                    durationSeconds: params['durationSeconds'],
+                  ),
+        ),
+        'deleteDraftPoll': _is.MethodConnector(
+          name: 'deleteDraftPoll',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollId': _is.ParameterDescription(
+              name: 'pollId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['poll'] as _ia14f6eo.PollEndpoint).deleteDraftPoll(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['pollId'],
+                  ),
+        ),
+        'reorderDraftPolls': _is.MethodConnector(
+          name: 'reorderDraftPolls',
+          params: {
+            'roomCode': _is.ParameterDescription(
+              name: 'roomCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'pollIds': _is.ParameterDescription(
+              name: 'pollIds',
+              type: _is.getType<List<int>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['poll'] as _ia14f6eo.PollEndpoint)
+                  .reorderDraftPolls(
+                    session,
+                    params['roomCode'],
+                    params['hostToken'],
+                    params['pollIds'],
                   ),
         ),
         'startPoll': _is.MethodConnector(

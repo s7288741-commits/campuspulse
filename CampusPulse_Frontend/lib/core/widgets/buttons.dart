@@ -205,6 +205,9 @@ class _PillButtonState extends State<_PillButton> {
       button: true,
       enabled: enabled,
       label: w.label,
+      // The child is hidden from assistive technology, so the action has to
+      // be offered here: without it a screen reader could not press this.
+      onTap: enabled ? w.onPressed : null,
       excludeSemantics: true,
       child: Pressable(
         child: MouseRegion(

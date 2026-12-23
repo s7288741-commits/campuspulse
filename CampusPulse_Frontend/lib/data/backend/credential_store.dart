@@ -111,6 +111,15 @@ class CredentialStore {
     return null;
   }
 
+  /// The room joined last on this device, if any (newest is stored first).
+  Future<JoinedRoomCredential?> lastJoined() async {
+    for (final item in _decodeList((await _prefs).getString(_joinedKey))) {
+      final c = JoinedRoomCredential.fromJson(item);
+      if (c != null) return c;
+    }
+    return null;
+  }
+
   Future<void> saveJoined(JoinedRoomCredential c) async {
     final others = [
       for (final item in _decodeList((await _prefs).getString(_joinedKey)))

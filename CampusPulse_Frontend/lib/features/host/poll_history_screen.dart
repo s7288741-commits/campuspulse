@@ -104,7 +104,7 @@ class _PollSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final live = poll.status == PollStatus.live;
-    final leading = poll.leading;
+    final topAnswer = poll.topAnswer;
     return GlassCard(
       highlight: live,
       padding: const EdgeInsets.all(26),
@@ -132,7 +132,7 @@ class _PollSummary extends StatelessWidget {
               child: _MiniBar(
                 label: o.label,
                 share: poll.share(o),
-                leading: leading?.id == o.id,
+                leading: poll.leaders.contains(o),
               ),
             ),
           const SizedBox(height: 8),
@@ -146,12 +146,13 @@ class _PollSummary extends StatelessWidget {
                   weight: FontWeight.w500,
                 ),
               ),
-              if (leading != null && !live) ...[
-                Text(
-                  '  \u00b7  Top answer: ${leading.label}',
-                  style: AppText.caption(),
+              if (topAnswer != null && !live)
+                Flexible(
+                  child: Text(
+                    '  \u00b7  Top answer: $topAnswer',
+                    style: AppText.caption(),
+                  ),
                 ),
-              ],
               const Spacer(),
               Text(
                 live ? 'Manage' : 'Results',

@@ -46,6 +46,9 @@ class _PollOptionCardState extends State<PollOptionCard> {
       button: widget.onTap != null,
       selected: selected,
       label: 'Option ${optionLetter(widget.index)}: ${widget.label}',
+      // The child is hidden from assistive technology, so the action has to
+      // be offered here: without it a screen reader could not press this.
+      onTap: widget.onTap,
       excludeSemantics: true,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),

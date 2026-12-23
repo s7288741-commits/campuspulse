@@ -31,8 +31,10 @@ abstract class PollInfo
     this.closedAt,
     this.revealedAt,
     required this.eligibleCount,
+    int? queuePosition,
     this.timer,
-  }) : kind = kind ?? _ijpvpx87.PollKind.choice;
+  }) : kind = kind ?? _ijpvpx87.PollKind.choice,
+       queuePosition = queuePosition ?? 0;
 
   factory PollInfo({
     required int pollId,
@@ -45,6 +47,7 @@ abstract class PollInfo
     DateTime? closedAt,
     DateTime? revealedAt,
     required int eligibleCount,
+    int? queuePosition,
     _i3gzh4dq.PollTimerInfo? timer,
   }) = _PollInfoImpl;
 
@@ -76,6 +79,7 @@ abstract class PollInfo
               jsonSerialization['revealedAt'],
             ),
       eligibleCount: jsonSerialization['eligibleCount'] as int,
+      queuePosition: jsonSerialization['queuePosition'] as int?,
       timer: jsonSerialization['timer'] == null
           ? null
           : _ios9a6x4.Protocol().deserialize<_i3gzh4dq.PollTimerInfo>(
@@ -106,7 +110,10 @@ abstract class PollInfo
   /// Participants in the room when the poll started.
   int eligibleCount;
 
-  /// Null for an untimed poll.
+  /// Draft: place in the host's queue, lowest first (ties: lowest pollId).
+  int queuePosition;
+
+  /// Null for an untimed poll. On a draft: the time it will get.
   _i3gzh4dq.PollTimerInfo? timer;
 
   /// Returns a shallow copy of this [PollInfo]
@@ -123,6 +130,7 @@ abstract class PollInfo
     DateTime? closedAt = const _isc.$UndefinedDateTime(),
     DateTime? revealedAt = const _isc.$UndefinedDateTime(),
     int? eligibleCount,
+    int? queuePosition,
     _i3gzh4dq.PollTimerInfo? timer = const _UndefinedPollInfo$timer(),
   });
   @override
@@ -139,6 +147,7 @@ abstract class PollInfo
       if (closedAt != null) 'closedAt': closedAt?.toJson(),
       if (revealedAt != null) 'revealedAt': revealedAt?.toJson(),
       'eligibleCount': eligibleCount,
+      'queuePosition': queuePosition,
       if (timer != null) 'timer': timer?.toJson(),
     };
   }
@@ -157,6 +166,7 @@ abstract class PollInfo
       if (closedAt != null) 'closedAt': closedAt?.toJson(),
       if (revealedAt != null) 'revealedAt': revealedAt?.toJson(),
       'eligibleCount': eligibleCount,
+      'queuePosition': queuePosition,
       if (timer != null) 'timer': timer?.toJsonForProtocol(),
     };
   }
@@ -184,6 +194,7 @@ class _PollInfoImpl extends PollInfo {
     DateTime? closedAt,
     DateTime? revealedAt,
     required int eligibleCount,
+    int? queuePosition,
     _i3gzh4dq.PollTimerInfo? timer,
   }) : super._(
          pollId: pollId,
@@ -196,6 +207,7 @@ class _PollInfoImpl extends PollInfo {
          closedAt: closedAt,
          revealedAt: revealedAt,
          eligibleCount: eligibleCount,
+         queuePosition: queuePosition,
          timer: timer,
        );
 
@@ -214,6 +226,7 @@ class _PollInfoImpl extends PollInfo {
     DateTime? closedAt = const _isc.$UndefinedDateTime(),
     DateTime? revealedAt = const _isc.$UndefinedDateTime(),
     int? eligibleCount,
+    int? queuePosition,
     _i3gzh4dq.PollTimerInfo? timer = const _UndefinedPollInfo$timer(),
   }) {
     return PollInfo(
@@ -231,6 +244,7 @@ class _PollInfoImpl extends PollInfo {
           ? this.revealedAt
           : revealedAt,
       eligibleCount: eligibleCount ?? this.eligibleCount,
+      queuePosition: queuePosition ?? this.queuePosition,
       timer: timer is _isc.UndefinedSentinel ? this.timer?.copyWith() : timer,
     );
   }

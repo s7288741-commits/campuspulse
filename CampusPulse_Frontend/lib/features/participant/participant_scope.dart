@@ -21,10 +21,15 @@ class ParticipantScope extends ConsumerStatefulWidget {
     required this.roomId,
     required this.builder,
     this.redirectIfEnded = true,
+    this.pollId,
   });
 
   final String roomId;
   final bool redirectIfEnded;
+
+  /// The poll this screen is about (vote, submitted, results). When the
+  /// host starts another one, everyone here moves on to it.
+  final String? pollId;
   final Widget Function(BuildContext context, Room room, Participant? me)
   builder;
 
@@ -34,6 +39,7 @@ class ParticipantScope extends ConsumerStatefulWidget {
 
 class _ParticipantScopeState extends ConsumerState<ParticipantScope> {
   bool _redirected = false;
+  String? _followed;
 
   @override
   void initState() {
@@ -150,7 +156,81 @@ class _ParticipantScopeState extends ConsumerState<ParticipantScope> {
       });
     }
 
+    if (widget.pollId != null) _followLivePoll(room);
+
     return widget.builder(context, room, me);
+  }
+
+  void _followLivePoll(Room room) {
+    final live = ref.watch(
+      pollsProvider.select((polls) {
+        for (final p in polls) {
+          if (p.roomId == room.id && p.status == PollStatus.live) return p.id;
+        }
+        return null;
+      }),
+    );
+    if (live == null || live == widget.pollId || live == _followed) return;
+    _followed = live;
+    final voted = ref.read(submittedVotesProvider).containsKey(live);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.go(
+        voted
+            ? AppRoutes.participantSubmitted(live)
+            : AppRoutes.participantPoll(live),
+      );
+    });
+  }
+}
+
+/// On the Q&A and leaderboard screens, where people may be typing or
+/// reading: says that a poll is open instead of moving them.
+class LivePollNotice extends ConsumerWidget {
+  const LivePollNotice({super.key, required this.roomId});
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final voted = ref.watch(submittedVotesProvider);
+    final live = ref
+        .watch(pollsProvider)
+        .where(
+          (p) =>
+              p.roomId == roomId &&
+              p.status == PollStatus.live &&
+              !voted.containsKey(p.id),
+        )
+        .firstOrNull;
+    if (live == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: GlassCard(
+        highlight: true,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  'A poll is open: ${live.question}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body(color: AppColors.text),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            PrimaryButton(
+              label: 'Answer',
+              compact: true,
+              onPressed: () => context.go(AppRoutes.participantPoll(live.id)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

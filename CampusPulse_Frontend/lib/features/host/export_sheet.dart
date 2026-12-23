@@ -9,6 +9,7 @@ import '../../data/export/file_exporter.dart';
 import '../../data/models.dart';
 import '../../domain/analytics.dart';
 import '../../domain/csv_export.dart';
+import '../../data/export/pdf_text_images.dart';
 import '../../domain/pdf_report.dart';
 import '../../state/insight_providers.dart';
 import '../../state/live_session.dart';
@@ -122,6 +123,7 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
         demo: !a.fromServer,
         date: DateTime.now(),
         slug: CsvExport.slug(widget.room.name),
+        painter: paintPdfText,
       );
       fileName = pdf.name;
       outcome = await saveBytes(pdf.name, pdf.bytes, 'application/pdf');
@@ -298,7 +300,7 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
               )
             else if (_isPdf) ...[
               Text(
-                'A one-page-or-more A4 report with the same figures as the analytics screen. Text outside Latin characters shows as ? until a font is bundled.',
+                'A one-page-or-more A4 report with the same figures as the analytics screen.',
                 style: AppText.caption(),
               ),
               const SizedBox(height: 18),

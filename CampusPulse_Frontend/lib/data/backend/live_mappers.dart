@@ -96,6 +96,7 @@ abstract final class LiveMappers {
       status: pollStatus(p.status),
       createdAt: (p.startedAt ?? p.createdAt).toLocal(),
       eligible: p.eligibleCount,
+      queuePosition: p.queuePosition,
       timer: timer(p.timer),
       kind: kind(p.kind),
       average: mine ? results.average : null,

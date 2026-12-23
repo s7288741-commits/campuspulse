@@ -11,6 +11,8 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:campuspulse_server/src/generated/polls/models/poll_info.dart'
+    as _iiirsmi1;
 import 'package:campuspulse_server/src/generated/qa/models/question_info.dart'
     as _id9xo6ft;
 import 'package:serverpod/protocol.dart' as _isp;
@@ -198,6 +200,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<int>?>,
           _is.getType<List<_izsft40v.QuestionInfo>>,
           _is.getType<List<String>>,
+          _is.getType<List<_iiirsmi1.PollInfo>>,
           _is.getType<List<int>>,
           _is.getType<List<_id9xo6ft.QuestionInfo>>,
         ],
@@ -411,6 +414,13 @@ class Protocol extends _is.DatabaseSerializationManager
         ),
         _isp.ColumnDefinition(
           name: 'eligibleCount',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
+        ),
+        _isp.ColumnDefinition(
+          name: 'queuePosition',
           columnType: _isp.ColumnType.bigint,
           isNullable: false,
           dartType: 'int',
@@ -1396,6 +1406,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
+    if (t == List<_iiirsmi1.PollInfo>) {
+      return (data as List)
+              .map((e) => deserialize<_iiirsmi1.PollInfo>(e))
+              .toList()
+          as T;
     }
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;

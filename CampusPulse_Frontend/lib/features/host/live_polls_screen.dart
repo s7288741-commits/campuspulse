@@ -11,6 +11,7 @@ import '../../core/widgets/live_feedback.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models.dart';
 import '../../state/actions.dart';
+import '../../state/live_session.dart';
 import '../../state/session_providers.dart';
 import 'host_room_scope.dart';
 import '../../core/utils/plural.dart';
@@ -35,18 +36,7 @@ class LivePollsScreen extends ConsumerWidget {
         final waiting = polls
             .where((p) => p.status == PollStatus.closed)
             .toList();
-        final saved =
-            ref
-                .watch(pollsProvider)
-                .where(
-                  (p) => p.roomId == room.id && p.status == PollStatus.draft,
-                )
-                .toList()
-              ..sort(
-                (a, b) => (int.tryParse(a.id) ?? 0).compareTo(
-                  int.tryParse(b.id) ?? 0,
-                ),
-              );
+        final saved = ref.watch(savedPollsProvider(room.id));
         final revealed = polls
             .where((p) => p.status == PollStatus.revealed)
             .take(3)
@@ -142,8 +132,10 @@ class LivePollsScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   for (var i = 0; i < saved.length; i++)
                     _SavedRow(
+                      key: ValueKey(saved[i].id),
                       poll: saved[i],
                       position: i + 1,
+                      count: saved.length,
                       liveNow: live.isNotEmpty,
                     ),
                 ],
@@ -320,15 +312,20 @@ class _PastRow extends StatelessWidget {
   }
 }
 
-/// A saved draft, with a button to start it now.
+/// A saved draft: start it now, move it in the queue, edit or delete it.
 class _SavedRow extends ConsumerStatefulWidget {
   const _SavedRow({
+    super.key,
     required this.poll,
     required this.position,
+    required this.count,
     required this.liveNow,
   });
   final Poll poll;
+
+  /// 1-based place in the queue of [count] saved polls.
   final int position;
+  final int count;
   final bool liveNow;
 
   @override
@@ -338,46 +335,113 @@ class _SavedRow extends ConsumerStatefulWidget {
 class _SavedRowState extends ConsumerState<_SavedRow> {
   bool _busy = false;
 
+  /// Runs one server action at a time; true when it worked.
+  Future<bool> _run(Future<void> Function(LiveSession live) action) async {
+    if (_busy) return false;
+    setState(() => _busy = true);
+    final ok = await runLive(context, action, ref: ref);
+    if (mounted) setState(() => _busy = false);
+    return ok;
+  }
+
   Future<void> _start() async {
     if (_busy) return;
     if (widget.liveNow && !await ConfirmDialogs.replaceLivePoll(context)) {
       return;
     }
     if (!mounted) return;
-    setState(() => _busy = true);
     Poll? started;
-    final ok = await runLive(context, (live) async {
+    final ok = await _run((live) async {
       started = await live.startDraft(widget.poll);
-    }, ref: ref);
-    if (!mounted) return;
-    setState(() => _busy = false);
+    });
     final s = started;
-    if (ok && s != null) context.go(AppRoutes.hostPoll(s.roomId, s.id));
+    if (ok && s != null && mounted) {
+      context.go(AppRoutes.hostPoll(s.roomId, s.id));
+    }
   }
+
+  Future<void> _move(int by) async {
+    final roomId = widget.poll.roomId;
+    final ids = [for (final p in ref.read(savedPollsProvider(roomId))) p.id];
+    final from = ids.indexOf(widget.poll.id);
+    final to = from + by;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    ids.insert(to, ids.removeAt(from));
+    await _run((live) => live.reorderDrafts(roomId, ids));
+  }
+
+  Future<void> _delete() async {
+    if (_busy) return;
+    final ok = await ConfirmDialogs.deleteSavedPoll(
+      context,
+      widget.poll.question,
+    );
+    if (!ok || !mounted) return;
+    await _run((live) => live.deleteDraft(widget.poll));
+  }
+
+  Widget _icon(IconData icon, String tooltip, VoidCallback? onPressed) =>
+      IconButton(
+        tooltip: tooltip,
+        icon: Icon(icon, size: 19),
+        color: AppColors.textMuted,
+        disabledColor: AppColors.textMuted.withValues(alpha: 0.25),
+        visualDensity: VisualDensity.compact,
+        onPressed: _busy ? null : onPressed,
+      );
 
   @override
   Widget build(BuildContext context) {
+    final poll = widget.poll;
+    final n = widget.position;
+    final timer = poll.timer;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: GlassCard(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${widget.position}.', style: AppText.caption()),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                widget.poll.question,
-                style: AppText.body(),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+            Text(
+              '$n. ${poll.question}',
+              style: AppText.body(color: AppColors.text),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(width: 12),
-            GhostButton(
-              label: 'Start',
-              compact: true,
-              onPressed: _busy ? null : _start,
+            const SizedBox(height: 4),
+            Text(
+              '${poll.kind.label} \u00b7 '
+              '${timer == null ? 'no timer' : '${formatClock(timer.durationMs)} timer'}',
+              style: AppText.caption(),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                GhostButton(
+                  label: 'Start',
+                  compact: true,
+                  onPressed: _busy ? null : _start,
+                ),
+                const SizedBox(width: 8),
+                _icon(
+                  Icons.arrow_upward_rounded,
+                  'Move poll $n up',
+                  n > 1 ? () => _move(-1) : null,
+                ),
+                _icon(
+                  Icons.arrow_downward_rounded,
+                  'Move poll $n down',
+                  n < widget.count ? () => _move(1) : null,
+                ),
+                _icon(
+                  Icons.edit_outlined,
+                  'Edit poll $n',
+                  () =>
+                      context.go(AppRoutes.hostPollEdit(poll.roomId, poll.id)),
+                ),
+                _icon(Icons.delete_outline_rounded, 'Delete poll $n', _delete),
+              ],
             ),
           ],
         ),

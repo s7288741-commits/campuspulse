@@ -16,7 +16,11 @@ fields:
   revealedAt: DateTime?
   ### Participants in the room when the poll started (for response rate).
   eligibleCount: int, default=0
+  ### Place among the room's saved drafts, lowest first (ties: oldest
+  ### first). Meaningless once the poll has started.
+  queuePosition: int, default=0
   ### Timer, all null for an untimed poll. Running: endsAt set.
+  ### Draft: only timerDurationMs, the time it gets when it starts.
   ### Paused: endsAt null and pausedRemainingMs set.
   timerDurationMs: int?
   timerEndsAt: DateTime?
