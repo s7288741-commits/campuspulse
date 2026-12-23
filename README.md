@@ -76,7 +76,7 @@ supplies the database and its password; nothing secret is in the repository. See
 | 5b. Q&A (`submitQuestion`, `listQuestions`, `upvoteQuestion`, `moderateQuestion`) | ✅ done (201 tests passing in total) |
 | 5c. Connect the Flutter frontend (`previewRoom`, `getPollResults`, room description, case-insensitive nicknames) | ✅ done (214 server tests, 47 frontend tests, live end-to-end test, browser walkthrough) |
 | 6. Serverpod Cloud deployment | ✅ done: live at https://campuspulse-live.serverpod.space/ and tested there (218 server tests) |
-| 7. Completion pass: poll types, quiz scoring, server analytics and CSV, lock/remove, Next poll, rate limits, connection and session screens, QR links | ✅ done, deployed and tested (275 server tests, 67 frontend tests, 50-participant load test on Cloud); host sign-in BLOCKED, see the report |
+| 7. Completion pass: poll types, quiz scoring, server analytics and CSV, lock/remove, Next poll, rate limits, connection and session screens, QR links | ✅ done, deployed and tested (284 server tests, 86 frontend tests, 50-participant load test on Cloud); host sign-in BLOCKED, see the report |
 
 See [`docs/implementation_report.md`](docs/implementation_report.md) for the completion pass:
 what was built, every test result (PASS / FAIL / NOT RUN / BLOCKED) and the remaining issues.

@@ -110,7 +110,8 @@ zero-width characters and text-direction overrides (`invalidInput`).
 |---|---|---|
 | `snapshot` | the caller | `state` |
 | `participantJoined` | everyone | `participant`, `participantCount` |
-| `pollCreated` | **host only** | `poll`, `pollId` |
+| `pollCreated` | **host only** | `poll`, `pollId` (also sent when a saved draft is edited or moved) |
+| `pollDeleted` | **host only** | `pollId` (a saved draft was deleted) |
 | `pollStarted` | everyone | `poll`, `pollId`, `totalVotes` (0) |
 | `pollClosed` | everyone | `poll` (status `closed`), `pollId`; never results |
 | `pollTimerChanged` | everyone | `poll` (with the new `timer`), `pollId` |
@@ -273,8 +274,17 @@ Stream: host and author get `questionChanged`; others get `questionChanged` if t
   `choice` (default) and `multiChoice`: 2-6 options. `quiz`: 2-6 options and `correctOption`
   (index), hidden from participants until reveal. `rating`: no options; scale `ratingMin`
   (default 1) to `ratingMax` (default 5) within 0-10. `wordCloud`: no options.
+  `createPoll` also takes `int? durationSeconds` (10-3600): kept with the draft, used when it starts.
+- `updateDraftPoll(String roomCode, String hostToken, int pollId, String question, List<String> options, {kind, correctOption, ratingMin, ratingMax, durationSeconds}) → PollInfo` ✅
+  Rewrites a saved draft in place; no `durationSeconds` makes it untimed. Errors as `createPoll`,
+  plus `pollNotFound`, `invalidPollTransition` (already started). A quiz must be sent with
+  `correctOption` again: the server never returns the right answer before reveal, not even to the host.
+- `deleteDraftPoll(String roomCode, String hostToken, int pollId)` ✅ drafts only; same errors.
+- `reorderDraftPolls(String roomCode, String hostToken, List<int> pollIds) → List<PollInfo>` ✅
+  Every draft exactly once, in the new order; otherwise `invalidInput`.
 - `startNextPoll(String roomCode, String hostToken, int afterPollId, {int? durationSeconds}) → PollInfo` ✅
-  Starts the oldest saved draft. Calling it twice for the same `afterPollId` starts one poll.
+  Starts the first saved draft in queue order (`PollInfo.queuePosition`), with its saved timer unless
+  `durationSeconds` is given. Calling it twice for the same `afterPollId` starts one poll.
   Errors: `noNextPoll`, `invalidPollTransition`, `roomEnded`.
 - `submitChoices(String roomCode, String participantToken, int pollId, List<int> optionIds) → VoteReceipt` ✅
   multiChoice only. Errors as `submitVote`, plus `invalidInput` (empty or repeated ids).

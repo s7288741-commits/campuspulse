@@ -48,13 +48,13 @@ is given); **BLOCKED** cannot be done without something outside the code (named 
 
 ## 3. Testing report
 
-### 3.1 Automated suites (final state, `8c1d3bb`)
+### 3.1 Automated suites (final state, `df7885b`)
 
 | Suite | Result |
 |---|---|
-| Server (`campuspulse_server`, `dart test`, real PostgreSQL) | **PASS** 275 of 275 |
-| Frontend (`flutter test`) | **PASS** 67 passed, 5 skipped (the live tests, which need a server) |
-| Frontend live tests against a running server (`flutter test test/live --dart-define=CAMPUSPULSE_SERVER=...`) | **PASS** 5 of 5 |
+| Server (`campuspulse_server`, `dart test`, real PostgreSQL) | **PASS** 284 of 284 |
+| Frontend (`flutter test`) | **PASS** 79 passed, 7 skipped (the live tests, which need a server) |
+| Frontend live tests against a running server (`flutter test test/live --dart-define=CAMPUSPULSE_SERVER=...`) | **PASS** 7 of 7 |
 | Analyzers: server, client (`--fatal-infos`), frontend, template | **PASS** no issues |
 | Formatting (`dart format --set-exit-if-changed`) | **PASS** |
 | GitHub Actions on every push (Format, Analyze, Tests) | **PASS** on every commit of this pass (65 of 65 finished runs). Separately, 2 runs of the manual diagnostic workflow "Cloud address shape" failed on a wrong `scloud` subcommand of mine, fixed in the next commit |
@@ -118,6 +118,33 @@ Locally, 200 participants: **ALL PASSED** (answers burst: median 2.2-2.8 s; deli
 | Opening that link on a second device: room shown by name, name entered, joined | **PASS**; the host saw "1 joined"; 0 console errors |
 | Before the fix (`a3acfa2`) the same QR decoded to `campuspulse://join/FCGW9B` | **FAIL** (fixed in `8c1d3bb`) |
 
+### 3.6 Manual test report of the live site (deployed as `df7885b`)
+
+A tester's report listed 12 bugs and 6 missing items. Each was fixed and then replayed in Chromium
+(one host, two phones) with the script checking the text on screen: 16 steps, **PASS** 16/16 locally
+and **PASS** 16/16 on the deployed site, 0 console errors.
+
+| # | Reported | Now |
+|---|---|---|
+| 1 | Participants stay on the results page when the next poll starts | Both phones moved by themselves (1.3 s on Cloud). On Q&A and the leaderboard a notice is shown instead, so typing is not interrupted |
+| 2 | Refresh throws people out; "Recent rooms" misses the live room | Host and participant return to the same page, answers kept; open rooms are listed first |
+| 3 | Quiz result contradicts itself | "The right answer: New Delhi. Not this time: you answered Mumbai. 0 points." |
+| 4 | "You didn't vote" shown to people who did | Says what was answered, for every poll type |
+| 5 | Blank page while loading | Loading screen from the first moment. **Partly fixed**: see 5.10 |
+| 6 | Removed person rejoins but still sees "removed" | Screen updates at once. **They can still rejoin under a new name**: without accounts there is no reliable identity to block. The dialog says so and suggests locking the room |
+| 7 | Saved polls lose their timer | Timer is stored and used |
+| 8 | PDF leaves out word clouds | Included |
+| 9 | Rating bars labelled A-E | Labelled with the numbers |
+| 10 | "Copy" does nothing when blocked | Text is shown to copy by hand |
+| 11 | "Polls run" counts saved polls | Only polls that ran |
+| 12 | Enter does not send a word answer | It does |
+| - | Missing items | Loading screen; right/wrong with points; edit, delete, reorder for saved polls; Hindi and Marathi in the PDF; notice about nicknames in exports; link preview |
+
+Also found and fixed while replaying: someone who had not answered when results were revealed saw
+"This poll isn't open" instead of the results; the main buttons and answer cards offered no action to
+screen readers (now covered by `test/screen_reader_test.dart`, which fails without the fix);
+the PDF and poll history named only one answer of a tie.
+
 ## 4. Defects found and fixed during verification
 
 | Defect | Found by | Fix |
@@ -134,8 +161,10 @@ Locally, 200 participants: **ALL PASSED** (answers burst: median 2.2-2.8 s; deli
    accessibility layer on, the host's "Next poll" (and, after several rounds, "Save for later" and
    "Launch poll") can stop responding until the page is reloaded. Locally 8 of 26 walkthrough runs
    hit it at "Next poll"; on Cloud 2 of 3. With normal mouse and keyboard use it did not happen in
-   any run (local 3/3 rounds; Cloud 6/6 rounds, 12/12 saves). Root cause not found (Flutter web
-   semantics text editing); workaround: reload the page. **Not fixed.**
+   any run (local 3/3 rounds; Cloud 6/6 rounds, 12/12 saves). Root cause not proven. `df7885b` gave these
+   buttons a real screen-reader action, which they lacked; since then "Next poll" worked in 12 of 12
+   runs (9 local, 3 Cloud; pressed twice in each). Because it was intermittent, treat it as **very
+   likely fixed**, not proven. Not tested with an actual screen reader.
 2. **Host authentication: BLOCKED** (section 6).
 3. **QR scanning with a phone camera: NOT RUN** (no camera here). The QR content and the link it
    opens are verified (3.5).
@@ -147,13 +176,17 @@ Locally, 200 participants: **ALL PASSED** (answers burst: median 2.2-2.8 s; deli
    the counts.
 6. **The live connection is not rate-limited on opening** (it needs a valid room key, checked on
    every open).
-7. The PDF report shows characters outside Latin as "?" until a font is bundled.
+7. The PDF report prints Latin and Devanagari (Hindi, Marathi). Other scripts still show as "?".
 8. Commit `f186b08`'s message says "7 mutations caught"; the correct figures are in 3.1.
 9. **One unexplained delivery miss on Cloud.** In 1 of 7 analytics walkthrough runs on the deployed
    app, one participant's page did not show a newly launched poll within 15 s (the other two
    participants did). Not reproduced in the next 6 runs, nor in the two 50-participant load tests
    (300 of 300 poll deliveries and 300 of 300 results deliveries). Cause not identified; this environment's outgoing
    connections pass through a proxy, which may be involved, but that is not proven.
+
+10. **First visit after a quiet period is slow.** Measured once on Cloud: 10.5 s for the first page
+   request, then 0.4-0.5 s. That is the hosting plan waking the server, which code cannot remove. With the server
+   awake the app was ready 3.3-3.6 s after opening (3 runs). Opening the site a minute before a demo avoids it.
 
 ## 6. Host authentication (Google / email): BLOCKED
 
@@ -204,7 +237,7 @@ repository secret.
 | Analytics | ✅ Done (server, live mode) | Server tests; live test; browser on Cloud |
 | Duplicate nicknames | ✅ Done | Refused without case ("Name taken, try another."); server tests |
 | Remove participant | ✅ Done | Walkthrough on Cloud (1 full run) and locally |
-| Next poll | ✅ Done, ⚠️ accessibility-mode defect | Normal use: Cloud 6/6; screen-reader mode: see 5.1 |
+| Next poll | ✅ Done, accessibility mode very likely fixed | Normal use: Cloud 6/6; accessibility mode 12/12 since `df7885b` (5.1) |
 | Multiple choice (multi-select) | ✅ Done | Server and live tests; walkthrough |
 | Rating scale | ✅ Done | Server tests; walkthrough |
 | Word cloud | ✅ Done | Server tests; load test (50 answers, exact counts) |

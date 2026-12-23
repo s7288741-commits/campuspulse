@@ -29,9 +29,10 @@ by the server from stored data.
 - **Five question types**: single choice, multiple answers, rating scale (0-10), word cloud and quiz.
 - **Quiz mode with real scoring**: the right answer stays hidden on phones until the host reveals it; the server awards points and keeps a ranked leaderboard.
 - **Live everywhere**: polls, vote counts and results reach every phone at once over a live connection.
-- **Host control**: timers (pause, resume), "save for later" and **Next poll**, lock the room, remove a participant, end the session.
+- **Host control**: timers (pause, resume), saved polls you can edit, reorder and delete, **Next poll**, lock the room, remove a participant, end the session.
 - **Audience Q&A**: questions, upvotes, pinning and moderation.
-- **Analytics and export**: response rates, engagement, per-poll figures, a CSV of every answer (poll, type, nickname, answer, quiz points, times) and a PDF report.
+- **Analytics and export**: response rates, engagement, per-poll figures, a CSV of every answer (poll, type, nickname, answer, quiz points, times) and a PDF report that also prints Hindi and Marathi. Participants are told before joining that the host can see and export their answers.
+- **Survives a refresh**: reloading the page brings hosts and participants back to where they were.
 - **Built to be safe**: every rule is enforced on the server; credentials are random 256-bit keys stored only as hashes; rate limits on every endpoint; CSV files are guarded against spreadsheet formula injection.
 - **Honest about connection trouble**: a "Reconnecting…" banner when the connection drops, and clear screens when a room ends, is locked, or a session expires.
 - **Load-tested with 50 simulated participants on the live server**: all 50 joined, received every poll and result, and every count matched what was sent.
@@ -55,9 +56,8 @@ by the server from stored data.
 ## Still in progress
 
 - Host sign-in with Google or email (needs an OAuth client and an email provider; today a host is identified by a secure room key on their device)
-- One known accessibility issue: with a screen reader on, the host's "Next poll" button can stop responding until the page is reloaded
+- The first visit after a quiet period can take around 10 seconds while the server wakes up; a loading screen is shown meanwhile
 - QR scanning has been verified by decoding the QR and opening its link, not yet with a physical phone camera
-- A bundled font so the PDF report shows non-Latin text
 
 ## Links
 
